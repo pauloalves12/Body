@@ -1,0 +1,2743 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>INNERVERSE — a journey into the living head</title>
+<meta name="description" content="An interactive Three.js voyage from a breathing human body into the ear, nose and mouth, and down into a living, firing brain." />
+<style>
+  :root{
+    --ink:#e8f2ff;
+    --dim:#8ea3bd;
+    --gold:#ffd08a;
+    --cyan:#6fe6ff;
+    --rose:#ff7f9e;
+    --panel:rgba(8,14,24,.44);
+    --edge:rgba(160,210,255,.18);
+    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:#02040a; color:var(--ink); font-family:var(--font);
+    overflow:hidden; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+    overscroll-behavior:none; touch-action:none;
+  }
+  canvas{display:block; position:fixed; inset:0; width:100%; height:100%}
+
+  /* ---------- generic ui atoms ---------- */
+  .ui{position:fixed; z-index:10; pointer-events:none}
+  .glass{
+    background:var(--panel);
+    border:1px solid var(--edge);
+    border-radius:14px;
+    backdrop-filter:blur(14px) saturate(1.2);
+    -webkit-backdrop-filter:blur(14px) saturate(1.2);
+  }
+  button{font-family:inherit; color:inherit; cursor:pointer}
+  .btn{
+    pointer-events:auto;
+    display:inline-flex; align-items:center; gap:.55em;
+    padding:.62em 1.05em; border-radius:999px;
+    background:rgba(10,18,30,.5); border:1px solid var(--edge);
+    color:var(--ink); font-size:13px; letter-spacing:.09em; text-transform:uppercase;
+    backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+    transition:background .25s, border-color .25s, transform .25s, opacity .4s;
+  }
+  .btn:hover{background:rgba(30,60,95,.6); border-color:rgba(170,225,255,.45); transform:translateY(-1px)}
+  .btn:active{transform:translateY(0)}
+  .btn:disabled{opacity:.32; pointer-events:none}
+  .btn .dot{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 10px currentColor}
+
+  /* ---------- title / intro ---------- */
+  #intro{
+    position:fixed; inset:0; z-index:40; display:grid; place-items:center;
+    background:radial-gradient(120% 90% at 50% 45%, rgba(10,22,40,.55) 0%, rgba(2,4,10,.94) 62%, #02040a 100%);
+    transition:opacity 1.1s ease, visibility 1.1s;
+  }
+  #intro.gone{opacity:0; visibility:hidden; pointer-events:none}
+  .introInner{text-align:center; padding:0 26px; max-width:640px; transform:translateY(-2vh)}
+  .brandmark{
+    font-size:clamp(34px,7.4vw,74px); font-weight:200; letter-spacing:.34em; margin:0 0 .18em -.34em;
+    background:linear-gradient(96deg,#8fe9ff 0%,#dcefff 38%,#ffd08a 78%,#ff9db6 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 0 26px rgba(110,200,255,.28));
+  }
+  .tagline{font-size:clamp(12px,1.6vw,15px); color:var(--dim); letter-spacing:.2em; text-transform:uppercase; margin:0 0 2.1em}
+  .blurb{font-size:15px; line-height:1.72; color:#b9cbe2; margin:0 0 2.4em; font-weight:300}
+  .blurb em{color:var(--gold); font-style:normal}
+  #beginBtn{font-size:14px; padding:.95em 2.2em; background:rgba(20,44,70,.55)}
+  .loadNote{margin-top:1.6em; font-size:11px; letter-spacing:.18em; color:#5f7590; text-transform:uppercase}
+
+  /* ---------- persistent hud ---------- */
+  #brand{top:22px; left:24px; font-size:11px; letter-spacing:.36em; color:#7f97b4; text-transform:uppercase}
+  #brand b{color:#dbe9fb; font-weight:400}
+  #brand span{display:block; margin-top:5px; letter-spacing:.14em; color:#55697f; font-size:10px}
+
+  #gateHint{
+    left:50%; bottom:104px; transform:translateX(-50%);
+    font-size:12px; letter-spacing:.22em; text-transform:uppercase; color:#8fb5d6;
+    text-align:center; transition:opacity .7s; opacity:0;
+  }
+  #gateHint.on{opacity:1}
+  #gateHint u{text-decoration:none; color:var(--gold)}
+
+  #routes{
+    left:50%; bottom:30px; transform:translateX(-50%);
+    display:flex; gap:10px; transition:opacity .55s, transform .55s;
+  }
+  #routes.hide{opacity:0; transform:translate(-50%,18px); pointer-events:none}
+  #routes .btn{font-size:11.5px; padding:.6em 1.05em}
+  .r-ear{color:#9fe4ff} .r-nose{color:#ffc98f} .r-mouth{color:#ff9fb6}
+
+  #zoomOut{top:22px; right:24px; opacity:0; transform:translateY(-8px); pointer-events:none}
+  #zoomOut.on{opacity:1; transform:none; pointer-events:auto}
+
+  /* ---------- depth gauge ---------- */
+  #gauge{
+    right:26px; bottom:30px; width:190px; opacity:0; transition:opacity .6s;
+    font-size:10px; letter-spacing:.2em; text-transform:uppercase; color:#7d93ab;
+  }
+  #gauge.on{opacity:1}
+  #gauge .row{display:flex; justify-content:space-between; margin-bottom:7px}
+  #gaugeBar{height:2px; background:rgba(140,180,220,.16); border-radius:2px; overflow:hidden}
+  #gaugeFill{height:100%; width:0%; background:linear-gradient(90deg,#4fd2ff,#ffd08a); box-shadow:0 0 12px rgba(120,215,255,.7); transition:width .18s linear}
+
+  /* ---------- captions ---------- */
+  #caption{
+    left:50%; bottom:96px; transform:translateX(-50%) translateY(14px);
+    text-align:center; max-width:min(660px,86vw); opacity:0;
+    transition:opacity .8s ease, transform .8s cubic-bezier(.2,.8,.2,1);
+  }
+  #caption.on{opacity:1; transform:translateX(-50%) translateY(0)}
+  #caption .kicker{font-size:10px; letter-spacing:.42em; text-transform:uppercase; color:var(--gold); margin-bottom:9px}
+  #caption .line{font-size:clamp(15px,2.3vw,21px); font-weight:300; line-height:1.5; color:#eaf4ff; text-shadow:0 2px 26px rgba(0,0,0,.85)}
+
+  /* ---------- fact card ---------- */
+  #fact{
+    left:50%; top:50%; transform:translate(-50%,-46%) scale(.97); width:min(560px,88vw);
+    padding:30px 32px 26px; text-align:center; opacity:0;
+    transition:opacity 1s ease, transform 1.1s cubic-bezier(.16,.9,.24,1);
+  }
+  #fact.on{opacity:1; transform:translate(-50%,-50%) scale(1)}
+  #fact .kicker{font-size:10px; letter-spacing:.42em; text-transform:uppercase; color:var(--cyan); margin-bottom:16px}
+  #fact .big{font-size:clamp(20px,3.3vw,30px); font-weight:200; line-height:1.38; letter-spacing:.005em; margin:0 0 16px}
+  #fact .big b{font-weight:400; color:var(--gold)}
+  #fact .sub{font-size:13.5px; line-height:1.65; color:#a9bfd7; font-weight:300; margin:0}
+  #fact .more{margin-top:22px; display:flex; gap:9px; justify-content:center; flex-wrap:wrap}
+  #fact .more .btn{font-size:10.5px; padding:.55em .95em}
+
+  #flash{
+    position:fixed; inset:0; z-index:20; pointer-events:none; opacity:0;
+    background:radial-gradient(60% 60% at 50% 50%, rgba(255,255,255,.95), rgba(120,200,255,.7) 45%, rgba(4,8,16,0) 100%);
+    mix-blend-mode:screen;
+  }
+  #vignette{
+    position:fixed; inset:0; z-index:9; pointer-events:none;
+    background:radial-gradient(120% 100% at 50% 50%, rgba(0,0,0,0) 42%, rgba(0,0,0,.55) 100%);
+  }
+  #grain{
+    position:fixed; inset:-50%; z-index:8; pointer-events:none; opacity:.045;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/></filter><rect width='140' height='140' filter='url(%23n)' opacity='.9'/></svg>");
+    animation:grainShift 1.1s steps(3) infinite;
+  }
+  @keyframes grainShift{0%{transform:translate(0,0)}33%{transform:translate(-2%,1.5%)}66%{transform:translate(1.5%,-1%)}100%{transform:translate(0,0)}}
+
+  #perf{left:24px; bottom:26px; font-size:10px; letter-spacing:.16em; color:#3f5164; opacity:0; transition:opacity .4s}
+  #perf.on{opacity:1}
+
+  @media (max-width:720px){
+    #gauge{display:none}
+    #brand span{display:none}
+    #routes{bottom:22px}
+    #caption{bottom:84px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    #grain{animation:none}
+  }
+</style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="grain"></div>
+<div id="vignette"></div>
+<div id="flash"></div>
+
+<div class="ui" id="brand">
+  <b>INNERVERSE</b>
+  <span>the universe behind your face</span>
+</div>
+
+<button class="btn ui" id="zoomOut"><span class="dot"></span>Zoom out</button>
+
+<div class="ui" id="gateHint">click a glowing gateway &nbsp;·&nbsp; <u>ear</u> &nbsp;<u>nose</u> &nbsp;<u>mouth</u></div>
+
+<div class="ui" id="routes">
+  <button class="btn r-ear"   data-route="ear"><span class="dot"></span>Ear canal</button>
+  <button class="btn r-nose"  data-route="nose"><span class="dot"></span>Nasal cavern</button>
+  <button class="btn r-mouth" data-route="mouth"><span class="dot"></span>The mouth</button>
+</div>
+
+<div class="ui" id="gauge">
+  <div class="row"><span id="gaugeName">depth</span><span id="gaugeVal">0%</span></div>
+  <div id="gaugeBar"><div id="gaugeFill"></div></div>
+</div>
+
+<div class="ui" id="caption">
+  <div class="kicker" id="capKicker"></div>
+  <div class="line" id="capLine"></div>
+</div>
+
+<div class="ui glass" id="fact">
+  <div class="kicker">The living cortex</div>
+  <p class="big" id="factBig"></p>
+  <p class="sub" id="factSub"></p>
+  <div class="more">
+    <button class="btn" id="factNext">Another fact</button>
+    <button class="btn" id="factOut">Return to the body</button>
+  </div>
+</div>
+
+<div class="ui" id="perf"></div>
+
+<div id="intro">
+  <div class="introInner">
+    <h1 class="brandmark">INNERVERSE</h1>
+    <p class="tagline">a voyage into the living head</p>
+    <p class="blurb">
+      Shrink to the size of a microbe and fall into one of three canyons — the <em>ear</em>, the <em>nose</em>, the <em>mouth</em> —
+      then travel through warm, breathing tissue to the place where every thought is made of light.
+    </p>
+    <button class="btn" id="beginBtn"><span class="dot"></span>Begin the descent</button>
+    <p class="loadNote" id="loadNote">assembling a body…</p>
+  </div>
+</div>
+
+<script type="module">
+/* ═══════════════════════════════════════════════════════════════════════════
+   INNERVERSE — an interactive voyage into a living human head.
+   Everything on screen is generated procedurally in this file: geometry,
+   materials, shaders, motion. No external assets of any kind.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+import * as THREE from 'three';
+import { OrbitControls }     from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer }    from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass }        from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass }   from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass }        from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment }   from 'three/addons/environments/RoomEnvironment.js';
+import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+import { MarchingCubes }       from 'three/addons/objects/MarchingCubes.js';
+
+/* ───────────────────────────── 0 · toolbox ───────────────────────────────── */
+
+const clamp  = (v,a,b)=> v<a?a:(v>b?b:v);
+const lerp   = (a,b,t)=> a+(b-a)*t;
+const smooth = (e0,e1,x)=>{ const t=clamp((x-e0)/(e1-e0),0,1); return t*t*(3-2*t); };
+const easeInOut  = t => t<.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2;
+const easeOutCubic = t => 1-Math.pow(1-t,3);
+const easeInCubic  = t => t*t*t;
+const easeOutExpo  = t => t>=1?1:1-Math.pow(2,-10*t);
+const TAU = Math.PI*2;
+
+/** deterministic rng so every visit looks identical */
+function mulberry(seed){
+  let a = seed>>>0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a>>>15), 1 | a);
+    t = (t + Math.imul(t ^ (t>>>7), 61 | t)) ^ t;
+    return ((t ^ (t>>>14))>>>0) / 4294967296;
+  };
+}
+const rnd = mulberry(20260731);
+const rr  = (a,b)=> a + (b-a)*rnd();
+const pick = arr => arr[(rnd()*arr.length)|0];
+
+/** cheap deterministic 3d value noise for CPU-side terrain */
+function hash3(x,y,z){
+  let h = Math.sin(x*127.1 + y*311.7 + z*74.7) * 43758.5453123;
+  return h - Math.floor(h);
+}
+function vnoise(x,y,z){
+  const xi=Math.floor(x), yi=Math.floor(y), zi=Math.floor(z);
+  const xf=x-xi, yf=y-yi, zf=z-zi;
+  const u=xf*xf*(3-2*xf), v=yf*yf*(3-2*yf), w=zf*zf*(3-2*zf);
+  const n = (i,j,k)=> hash3(xi+i, yi+j, zi+k);
+  const x00=lerp(n(0,0,0),n(1,0,0),u), x10=lerp(n(0,1,0),n(1,1,0),u);
+  const x01=lerp(n(0,0,1),n(1,0,1),u), x11=lerp(n(0,1,1),n(1,1,1),u);
+  return lerp(lerp(x00,x10,v), lerp(x01,x11,v), w)*2-1;
+}
+function fbm3(x,y,z,oct=4){
+  let a=.5,f=1,s=0;
+  for(let i=0;i<oct;i++){ s+=a*vnoise(x*f,y*f,z*f); f*=2.03; a*=.5; }
+  return s;
+}
+
+const V = (x,y,z)=> new THREE.Vector3(x,y,z);
+
+/** per-frame callbacks for things that only live in the outside world */
+const exteriorTickers = [];
+
+/* ─────────────────────── 1 · shared glsl fragments ───────────────────────── */
+
+/* Ashima-style simplex noise, namespaced so it can be injected next to
+   three's own chunks without symbol collisions. */
+const GLSL_NOISE = /* glsl */`
+vec3 bjMod289(vec3 x){ return x - floor(x*(1.0/289.0))*289.0; }
+vec4 bjMod289(vec4 x){ return x - floor(x*(1.0/289.0))*289.0; }
+vec4 bjPermute(vec4 x){ return bjMod289(((x*34.0)+1.0)*x); }
+vec4 bjTaylorInvSqrt(vec4 r){ return 1.79284291400159 - 0.85373472095314*r; }
+float bjNoise(vec3 v){
+  const vec2 C = vec2(1.0/6.0, 1.0/3.0);
+  const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+  vec3 i  = floor(v + dot(v, C.yyy));
+  vec3 x0 = v - i + dot(i, C.xxx);
+  vec3 g = step(x0.yzx, x0.xyz);
+  vec3 l = 1.0 - g;
+  vec3 i1 = min(g.xyz, l.zxy);
+  vec3 i2 = max(g.xyz, l.zxy);
+  vec3 x1 = x0 - i1 + C.xxx;
+  vec3 x2 = x0 - i2 + C.yyy;
+  vec3 x3 = x0 - D.yyy;
+  i = bjMod289(i);
+  vec4 p = bjPermute( bjPermute( bjPermute(
+             i.z + vec4(0.0, i1.z, i2.z, 1.0))
+           + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+           + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+  float n_ = 0.142857142857;
+  vec3 ns = n_ * D.wyz - D.xzx;
+  vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+  vec4 x_ = floor(j * ns.z);
+  vec4 y_ = floor(j - 7.0 * x_);
+  vec4 x = x_ * ns.x + ns.yyyy;
+  vec4 y = y_ * ns.x + ns.yyyy;
+  vec4 h = 1.0 - abs(x) - abs(y);
+  vec4 b0 = vec4( x.xy, y.xy );
+  vec4 b1 = vec4( x.zw, y.zw );
+  vec4 s0 = floor(b0)*2.0 + 1.0;
+  vec4 s1 = floor(b1)*2.0 + 1.0;
+  vec4 sh = -step(h, vec4(0.0));
+  vec4 a0 = b0.xzyw + s0.xzyw*sh.xxyy;
+  vec4 a1 = b1.xzyw + s1.xzyw*sh.zzww;
+  vec3 p0 = vec3(a0.xy, h.x);
+  vec3 p1 = vec3(a0.zw, h.y);
+  vec3 p2 = vec3(a1.xy, h.z);
+  vec3 p3 = vec3(a1.zw, h.w);
+  vec4 norm = bjTaylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+  p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+  vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+  m = m*m;
+  return 42.0 * dot( m*m, vec4( dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3) ) );
+}
+float bjFbm(vec3 p){
+  float s = 0.0, a = 0.5;
+  for(int i=0;i<4;i++){ s += a*bjNoise(p); p *= 2.02; a *= 0.5; }
+  return s;
+}
+`;
+
+/* ────────────────────────── 2 · renderer & stage ─────────────────────────── */
+
+const canvas   = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene  = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(46, innerWidth/innerHeight, 0.012, 6000);
+camera.position.set(0.9, 1.35, 3.05);
+
+/* procedural studio environment — gives the glass body something to refract */
+const pmrem = new THREE.PMREMGenerator(renderer);
+pmrem.compileEquirectangularShader();
+const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+scene.environment = envRT.texture;
+scene.environmentIntensity = 0.55;
+
+/* the infinite dark studio: a gradient shell + a soft floor bloom + dust */
+const worldShell = new THREE.Mesh(
+  new THREE.SphereGeometry(2600, 32, 24),
+  new THREE.ShaderMaterial({
+    side:THREE.BackSide, depthWrite:false,
+    uniforms:{ uTime:{value:0} },
+    vertexShader:`varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader:`
+      varying vec3 vP; uniform float uTime;
+      void main(){
+        float h = vP.y*0.5+0.5;
+        vec3 top = vec3(0.012,0.026,0.052);
+        vec3 mid = vec3(0.028,0.040,0.070);
+        vec3 bot = vec3(0.004,0.006,0.014);
+        vec3 c = mix(bot, mid, smoothstep(0.0,0.52,h));
+        c = mix(c, top, smoothstep(0.5,1.0,h));
+        float glow = pow(max(0.0, 1.0-length(vP.xz)*1.15), 3.0);
+        c += vec3(0.06,0.10,0.16)*glow*0.35;
+        gl_FragColor = vec4(c, 1.0);
+      }`
+  })
+);
+worldShell.frustumCulled = false;
+scene.add(worldShell);
+
+/* floating dust so the "studio" has scale */
+(function dust(){
+  const N = 1400, pos = new Float32Array(N*3), siz = new Float32Array(N);
+  for(let i=0;i<N;i++){
+    const r = rr(1.6, 9);
+    const th = rnd()*TAU, ph = Math.acos(rr(-1,1));
+    pos[i*3]   = Math.sin(ph)*Math.cos(th)*r;
+    pos[i*3+1] = Math.cos(ph)*r*0.7 + 1.0;
+    pos[i*3+2] = Math.sin(ph)*Math.sin(th)*r;
+    siz[i] = rr(0.4, 2.2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  g.setAttribute('aSize', new THREE.BufferAttribute(siz,1));
+  const m = new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    uniforms:{ uTime:{value:0}, uScale:{value:innerHeight} },
+    vertexShader:`
+      attribute float aSize; varying float vA; uniform float uTime, uScale;
+      void main(){
+        vec3 p = position;
+        p.y += sin(uTime*0.22 + p.x*1.7)*0.06;
+        p.x += cos(uTime*0.17 + p.z*1.3)*0.05;
+        vec4 mv = modelViewMatrix*vec4(p,1.0);
+        gl_Position = projectionMatrix*mv;
+        gl_PointSize = clamp(aSize*uScale*0.0016/max(0.05,-mv.z), 0.0, 14.0);
+        vA = 0.30 + 0.35*sin(uTime*0.8 + aSize*9.0);
+      }`,
+    fragmentShader:`
+      varying float vA;
+      void main(){
+        float d = length(gl_PointCoord-0.5);
+        float a = smoothstep(0.5,0.0,d);
+        gl_FragColor = vec4(vec3(0.55,0.75,1.0)*a, a*vA*0.5);
+      }`
+  });
+  const pts = new THREE.Points(g,m);
+  pts.frustumCulled = false;
+  scene.add(pts);
+  exteriorTickers.push((t)=>{ m.uniforms.uTime.value = t; });
+})();
+
+/* ── stage lighting: dark, cinematic, three coloured rims ── */
+const keyLight  = new THREE.DirectionalLight(0xfff2e6, 2.3);  keyLight.position.set(2.4, 3.2, 2.6);
+const rimCyan   = new THREE.DirectionalLight(0x66d8ff, 3.0);  rimCyan.position.set(-3.0, 1.4, -2.2);
+const rimRose   = new THREE.DirectionalLight(0xff6f9c, 1.9);  rimRose.position.set(2.8, 0.4, -2.6);
+const fillWarm  = new THREE.DirectionalLight(0xffb27a, 0.7);  fillWarm.position.set(0.0, -2.4, 1.6);
+const heartLamp = new THREE.PointLight(0xff5a48, 0.9, 1.4, 2.0);
+heartLamp.position.set(-0.045, 1.20, 0.03);
+scene.add(keyLight, rimCyan, rimRose, fillWarm, heartLamp);
+scene.add(new THREE.AmbientLight(0x203048, 0.35));
+
+/* ── post processing ── */
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+composer.setSize(innerWidth, innerHeight);
+const renderPass = new RenderPass(scene, camera);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.62, 0.72, 0.62);
+composer.addPass(renderPass);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+/* ── controls ── */
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.055;
+controls.enablePan = false;
+controls.minDistance = 0.55;
+controls.maxDistance = 6.2;
+controls.minPolarAngle = 0.18;
+controls.maxPolarAngle = Math.PI*0.86;
+controls.rotateSpeed = 0.62;
+controls.zoomSpeed = 0.7;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.28;
+controls.target.set(0, 1.16, 0);
+
+/* ══════════════════ 3 · procedural geometry toolkit ═══════════════════════ */
+
+/** Sample an evenly spaced radius profile: [[rx,ry], …] → [rx,ry] at t. */
+function profileAt(profile, t){
+  const n = profile.length - 1;
+  const f = clamp(t,0,1)*n;
+  const i = Math.min(n-1, Math.floor(f));
+  const k0 = f - i, k = k0*k0*(3-2*k0);
+  const a = profile[i], b = profile[i+1];
+  return [ lerp(a[0],b[0],k), lerp(a[1],b[1],k) ];
+}
+
+/**
+ * Generalised elliptical tube swept along a curve. Winding + vertex order match
+ * three's own TubeGeometry, so normals face outwards and BackSide works too.
+ * radius(t) → [rx, ry]
+ */
+function ellipticTube(curve, { segments = 64, radial = 20, radius, twist = 0, uvRepeat = 1 }){
+  const frames = curve.computeFrenetFrames(segments, false);
+  const P = new THREE.Vector3();
+  const positions = new Float32Array((segments+1)*(radial+1)*3);
+  const normals   = new Float32Array((segments+1)*(radial+1)*3);
+  const uvs       = new Float32Array((segments+1)*(radial+1)*2);
+  const indices   = [];
+  let vi = 0, ui = 0;
+
+  for(let i=0;i<=segments;i++){
+    const t = i/segments;
+    curve.getPointAt(t, P);
+    const N = frames.normals[i], B = frames.binormals[i];
+    const r = radius(t);
+    const rx = Math.max(1e-4, r[0]), ry = Math.max(1e-4, r[1]);
+    for(let j=0;j<=radial;j++){
+      const v = j/radial*TAU + twist*t;
+      const s = Math.sin(v), c = -Math.cos(v);
+      const ox = N.x*c*rx + B.x*s*ry;
+      const oy = N.y*c*rx + B.y*s*ry;
+      const oz = N.z*c*rx + B.z*s*ry;
+      positions[vi]   = P.x + ox;
+      positions[vi+1] = P.y + oy;
+      positions[vi+2] = P.z + oz;
+      // gradient of the ellipse → true surface normal
+      let nx = N.x*(c/rx) + B.x*(s/ry);
+      let ny = N.y*(c/rx) + B.y*(s/ry);
+      let nz = N.z*(c/rx) + B.z*(s/ry);
+      const il = 1/Math.max(1e-6, Math.hypot(nx,ny,nz));
+      normals[vi]   = nx*il;
+      normals[vi+1] = ny*il;
+      normals[vi+2] = nz*il;
+      uvs[ui] = j/radial; uvs[ui+1] = t*uvRepeat;
+      vi += 3; ui += 2;
+    }
+  }
+  for(let j=1;j<=segments;j++){
+    for(let i=1;i<=radial;i++){
+      const a = (radial+1)*(j-1) + (i-1);
+      const b = (radial+1)*j     + (i-1);
+      const c = (radial+1)*j     + i;
+      const d = (radial+1)*(j-1) + i;
+      indices.push(a,b,d, b,c,d);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(positions,3));
+  g.setAttribute('normal',   new THREE.BufferAttribute(normals,3));
+  g.setAttribute('uv',       new THREE.BufferAttribute(uvs,2));
+  g.setIndex(indices);
+  return g;
+}
+
+const smoothCurve = (pts, tension=0.5, closed=false) =>
+  new THREE.CatmullRomCurve3(pts, closed, 'catmullrom', tension);
+
+/** tapered limb / torso segment */
+function limb(points, profile, segments=48, radial=20){
+  return ellipticTube(smoothCurve(points, 0.45), {
+    segments, radial, radius:(t)=>profileAt(profile,t)
+  });
+}
+
+/** indexed ellipsoid, ready for merging */
+function blob(sx, sy, sz, x, y, z, w=22, h=14){
+  return new THREE.SphereGeometry(1, w, h).scale(sx,sy,sz).translate(x,y,z);
+}
+
+/* ═══════════════════ 4 · THE LIVING MONUMENT (the body) ═══════════════════ */
+
+const uTime  = { value: 0 };   // global clock, shared by every custom shader
+const uHeart = { value: 0 };   // 0..1 heartbeat envelope, driven on the CPU too
+
+const bodyGroup = new THREE.Group();
+scene.add(bodyGroup);
+
+const HEAD = { cy:1.648, front:0.088, side:0.108 };
+
+/**
+ * The figure is a single continuous metaball surface, polygonised once with
+ * marching cubes. One skin, no seams — which is what lets the transmissive
+ * glass read as a body rather than a pile of parts.
+ */
+function buildBodyGeometry(){
+  const CUBE = 2.0, CY = 0.89, SUB = 45, ISO = 80, RES = 128;
+  const mc = new MarchingCubes(RES, new THREE.MeshBasicMaterial(), false, false, 120000);
+  mc.isolation = ISO;
+  mc.reset();
+
+  // A gentle subtract keeps each ball's influence reaching far past its own
+  // surface, so the union stays smooth instead of creasing where two fields
+  // meet. K compensates: chained balls pile up, lone balls do not.
+  const K = 0.72, KB = 0.88, KF = 1.05;
+  // a negative k carves instead of adding — that is how the face gets its features
+  const ball = (x,y,z,r,k=K)=>{
+    const rn = r*Math.abs(k)/CUBE;
+    mc.addBall(0.5 + x/CUBE, 0.5 + (y-CY)/CUBE, 0.5 + z/CUBE,
+               rn*rn*(ISO+SUB)*Math.sign(k), SUB);
+  };
+  const chain = (pts, radii, k=K)=>{
+    const c = smoothCurve(pts, 0.4);
+    const L = c.getLength();
+    const n = Math.max(3, Math.ceil(L/0.020));
+    const p = new THREE.Vector3();
+    for(let i=0;i<=n;i++){
+      const t = i/n;
+      c.getPointAt(t, p);
+      ball(p.x, p.y, p.z, profileAt(radii, t)[0], k);
+    }
+  };
+
+  // ── torso: three balls per station make a chest that is wide and shallow ──
+  const torso = [
+    [0.870,  0.006, 0.058, 0.072],
+    [0.918,  0.004, 0.070, 0.078],
+    [0.972, -0.002, 0.064, 0.076],
+    [1.028, -0.010, 0.052, 0.068],
+    [1.086, -0.012, 0.052, 0.070],
+    [1.150, -0.006, 0.062, 0.078],
+    [1.220,  0.002, 0.074, 0.086],
+    [1.290,  0.006, 0.084, 0.084],
+    [1.360,  0.004, 0.096, 0.074],
+    [1.432, -0.004, 0.112, 0.056]
+  ];
+  for(const [y,z,hw,r] of torso){
+    ball(0, y, z, r, 0.90);
+    ball( hw, y, z*0.72, r*0.94, 0.90);
+    ball(-hw, y, z*0.72, r*0.94, 0.90);
+  }
+  ball(0, 0.845, -0.026, 0.070, KB);     // seat
+  for(const s of [-1,1]) ball(s*0.052, 1.428, -0.012, 0.050, KB);   // trapezius
+
+  // ── neck ──
+  chain([V(0,1.408,-0.006), V(0,1.474,-0.010), V(0,1.548,-0.012)], [[0.054],[0.047],[0.051]]);
+
+  // ── head: a serene, simplified skull ──
+  ball(0, 1.678, -0.008, 0.086, KB);     // cranium
+  ball(0, 1.724, -0.016, 0.070, KB);     // crown
+  ball(0, 1.638,  0.012, 0.078, KB);     // face mass
+  ball(0, 1.596,  0.020, 0.058, KB);     // jaw
+  ball(0, 1.572,  0.040, 0.034, KF);     // chin
+  ball(0, 1.666,  0.056, 0.032, KF);     // brow
+  ball(0, 1.641,  0.082, 0.019, KF);     // nose
+  ball(0, 1.610,  0.060, 0.026, KF);     // upper lip
+  ball(0, 1.662,  0.072, 0.015, KF);     // bridge of the nose
+  for(const s of [-1,1]){
+    ball(s*0.086, 1.668, -0.014, 0.020, KF);     // ear
+    ball(s*0.054, 1.684,  0.050, 0.026, KF);     // cheekbone
+    ball(s*0.033, 1.665,  0.068, 0.021, KF);     // closed, resting eyelid
+  }
+  // the lightest possible carving — enough to suggest a face, never a skull
+  ball(0, 1.599, 0.088, 0.014, -1.05);           // the line of the lips
+  ball(0, 1.628, 0.088, 0.010, -0.95);           // under the nose
+  for(const s of [-1,1]) ball(s*0.080, 1.716, 0.020, 0.026, -0.90);   // temple
+
+  // ── arms, hands ──
+  for(const s of [-1,1]){
+    ball(s*0.162, 1.418, 0.000, 0.062, KB);
+    chain([V(s*0.160,1.404,0.004), V(s*0.206,1.268,-0.006), V(s*0.246,1.118,-0.010),
+           V(s*0.284,0.978, 0.000), V(s*0.308,0.860, 0.012)],
+          [[0.058],[0.050],[0.043],[0.037],[0.032]]);
+    chain([V(s*0.313,0.836,0.018), V(s*0.320,0.782,0.026), V(s*0.322,0.732,0.028)],
+          [[0.034],[0.036],[0.026]]);
+  }
+
+  // ── legs, feet ──
+  for(const s of [-1,1]){
+    chain([V(s*0.090,0.876,0.002), V(s*0.100,0.740,0.008), V(s*0.108,0.505,0.000),
+           V(s*0.110,0.360,-0.012), V(s*0.108,0.135,-0.010)],
+          [[0.078],[0.070],[0.055],[0.051],[0.038]]);
+    chain([V(s*0.108,0.086,-0.014), V(s*0.106,0.046,0.026), V(s*0.104,0.030,0.072)],
+          [[0.042],[0.038],[0.026]]);
+  }
+
+  // metaballs have a hard influence cut-off, which leaves creases with
+  // near-zero gradients — and those shade as rainbow slivers under a
+  // clearcoat. One blur pass of the field removes them.
+  mc.blur(0.25);
+  mc.update();
+
+  const n = mc.count;
+  const src = mc.geometry;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(src.getAttribute('position').array.slice(0, n*3), 3));
+  g.setAttribute('normal',   new THREE.BufferAttribute(src.getAttribute('normal').array.slice(0, n*3), 3));
+  g.translate(0, CY, 0);
+  g.computeBoundingSphere();
+  src.dispose();
+  return g;
+}
+
+
+const bodyGeometry = buildBodyGeometry();
+
+/* ── the hero material: warm, frosted, softly glowing glass ── */
+const bodyMaterial = new THREE.MeshPhysicalMaterial({
+  color: 0xfff0e8,
+  roughness: 0.25,
+  metalness: 0.0,
+  transmission: 0.98,
+  thickness: 0.26,
+  ior: 1.34,
+  attenuationColor: new THREE.Color(0xffa07a),
+  attenuationDistance: 1.15,
+  clearcoat: 0.80,
+  clearcoatRoughness: 0.30,
+  sheen: 1.0,
+  sheenRoughness: 0.62,
+  sheenColor: new THREE.Color(0xffc9ae),
+  emissive: new THREE.Color(0x140503),
+  emissiveIntensity: 1.0,
+  transparent: true,
+  side: THREE.FrontSide,
+  depthWrite: true
+});
+
+/* breathing + heartbeat, applied in the vertex stage */
+const breathInject = (shader) => {
+  shader.uniforms.uTime  = uTime;
+  shader.uniforms.uHeart = uHeart;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>
+      uniform float uTime; uniform float uHeart;
+      ${GLSL_NOISE}`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+      {
+        float yy = position.y;
+        float front = smoothstep(-0.02, 0.10, position.z);
+        // ribcage lift
+        float chest = smoothstep(1.06, 1.30, yy) * (1.0 - smoothstep(1.30, 1.46, yy));
+        // belly follows a beat later
+        float belly = smoothstep(0.90, 1.08, yy) * (1.0 - smoothstep(1.08, 1.24, yy));
+        float breath = 0.5 + 0.5*sin(uTime*0.66);
+        float breath2 = 0.5 + 0.5*sin(uTime*0.66 - 0.55);
+        transformed += normal * (chest*0.0210*breath*(0.35+0.65*front)
+                               + belly*0.0125*breath2*(0.30+0.70*front));
+        // shoulders ride the breath
+        float sh = smoothstep(1.30,1.44,yy)*(1.0-smoothstep(1.44,1.52,yy));
+        transformed.y += sh*0.006*breath;
+        // heart thump under the left ribs
+        float hd = distance(position, vec3(-0.045, 1.205, 0.055));
+        transformed += normal * exp(-hd*hd*260.0) * uHeart * 0.0075;
+        // living skin: micro tremor
+        transformed += normal * bjNoise(position*22.0 + vec3(0.0, uTime*0.35, 0.0)) * 0.0011;
+        // whole-figure drift, so it never feels like a statue
+        float up = smoothstep(0.0, 1.8, yy);
+        transformed.x += sin(uTime*0.31 + yy*1.15)*0.0075*up;
+        transformed.z += cos(uTime*0.26 + yy*0.95)*0.0055*up;
+      }`);
+};
+bodyMaterial.onBeforeCompile = breathInject;
+
+const bodyMesh = new THREE.Mesh(bodyGeometry, bodyMaterial);
+bodyMesh.renderOrder = 2;
+bodyGroup.add(bodyMesh);
+
+/* ── inner light: a fresnel shell just under the skin ──
+   Rendered in the opaque pass (with additive blending) so the transmissive
+   skin above actually picks it up in its refraction buffer. */
+const innerGlowMat = new THREE.ShaderMaterial({
+  transparent:false, blending:THREE.AdditiveBlending, depthWrite:false,
+  uniforms:{ uTime, uHeart, uFade:{value:1} },
+  vertexShader:`
+    varying vec3 vN; varying vec3 vW; varying float vY;
+    uniform float uTime;
+    ${GLSL_NOISE}
+    void main(){
+      vec3 p = position - normal*0.010;
+      float breath = 0.5+0.5*sin(uTime*0.66);
+      float chest = smoothstep(1.06,1.30,position.y)*(1.0-smoothstep(1.30,1.46,position.y));
+      p += normal*chest*0.018*breath;
+      vY = position.y;
+      vec4 w = modelMatrix*vec4(p,1.0);
+      vW = w.xyz;
+      vN = normalize(mat3(modelMatrix)*normal);
+      gl_Position = projectionMatrix*viewMatrix*w;
+    }`,
+  fragmentShader:`
+    varying vec3 vN; varying vec3 vW; varying float vY;
+    uniform float uTime, uHeart, uFade;
+    void main(){
+      vec3 Vv = normalize(cameraPosition - vW);
+      float f = pow(1.0 - abs(dot(normalize(vN), Vv)), 3.2);
+      float heat = smoothstep(1.45, 0.85, vY);              // warmer through the core
+      vec3 warm = mix(vec3(1.0,0.36,0.20), vec3(1.0,0.64,0.38), heat);
+      vec3 cool = vec3(0.35,0.72,1.0);
+      float d = distance(vW, vec3(-0.045,1.205,0.030));
+      float heart = exp(-d*d*30.0)*(0.25+0.75*uHeart);
+      vec3 c = warm*f*0.30 + cool*f*f*0.12 + warm*heart*0.34;
+      gl_FragColor = vec4(c*uFade, 1.0);
+    }`
+});
+const innerGlow = new THREE.Mesh(bodyGeometry, innerGlowMat);
+innerGlow.renderOrder = 0;
+bodyGroup.add(innerGlow);
+
+/* ── organs glimpsed through the glass: heart, brain, spine ── */
+const organMat = new THREE.ShaderMaterial({
+  transparent:false, blending:THREE.AdditiveBlending, depthWrite:false,
+  uniforms:{ uTime, uHeart, uColor:{value:new THREE.Color(0xff4a2e)}, uPulse:{value:1}, uFade:{value:1} },
+  vertexShader:`
+    varying vec3 vN; varying vec3 vW; uniform float uTime, uHeart, uPulse;
+    ${GLSL_NOISE}
+    void main(){
+      vec3 p = position;
+      p += normal * bjNoise(position*9.0 + uTime*0.4) * 0.006;
+      p *= 1.0 + uHeart*0.055*uPulse;
+      vec4 w = modelMatrix*vec4(p,1.0);
+      vW = w.xyz; vN = normalize(mat3(modelMatrix)*normal);
+      gl_Position = projectionMatrix*viewMatrix*w;
+    }`,
+  fragmentShader:`
+    varying vec3 vN; varying vec3 vW;
+    uniform vec3 uColor; uniform float uHeart, uTime, uFade;
+    void main(){
+      vec3 Vv = normalize(cameraPosition - vW);
+      float f = pow(1.0-abs(dot(normalize(vN),Vv)), 1.1);
+      float body = 0.030 + 0.085*f;
+      gl_FragColor = vec4(uColor*body*(0.5+0.7*uHeart)*uFade, 1.0);
+    }`
+});
+const heartMat = organMat.clone();
+heartMat.uniforms.uTime = uTime; heartMat.uniforms.uHeart = uHeart;
+const heartOrgan = new THREE.Mesh(blob(0.032,0.038,0.028, -0.045,1.205,0.014, 20, 14), heartMat);
+heartOrgan.renderOrder = 0;
+bodyGroup.add(heartOrgan);
+
+const brainMat = organMat.clone();
+brainMat.uniforms.uTime = uTime; brainMat.uniforms.uHeart = uHeart;
+brainMat.uniforms.uColor = { value: new THREE.Color(0x4aa6ff) };
+brainMat.uniforms.uPulse = { value: 0.25 };
+const brainOrgan = new THREE.Mesh(blob(0.048,0.040,0.052, 0.0, HEAD.cy+0.014, -0.014, 22, 16), brainMat);
+brainOrgan.renderOrder = 0;
+bodyGroup.add(brainOrgan);
+
+const spineMat = organMat.clone();
+spineMat.uniforms.uTime = uTime; spineMat.uniforms.uHeart = uHeart;
+spineMat.uniforms.uColor = { value: new THREE.Color(0x7fd0ff) };
+spineMat.uniforms.uPulse = { value: 0.12 };
+const spineGeom = limb(
+  [V(0,0.86,-0.018), V(0,1.05,-0.034), V(0,1.24,-0.030), V(0,1.40,-0.014), V(0,1.52,-0.008), V(0,1.60,-0.012)],
+  [[0.008,0.008],[0.007,0.007],[0.007,0.007],[0.006,0.006],[0.006,0.006],[0.009,0.009]],
+  40, 10
+);
+const spineMesh = new THREE.Mesh(spineGeom, spineMat);
+spineMesh.renderOrder = 0;
+bodyGroup.add(spineMesh);
+
+/* ═════════════════════════ 5 · THE THREE GATEWAYS ═════════════════════════ */
+
+const ROUTE_TINT = {
+  ear:   new THREE.Color(0x74e0ff),
+  nose:  new THREE.Color(0xffc27a),
+  mouth: new THREE.Color(0xff86a8)
+};
+
+const GATE_DEFS = [
+  { route:'ear',   pos:V( 0.1080, 1.670, -0.014), dir:V( 1.0, 0.10, 0.12), size:0.0250, ellipse:0.74 },
+  { route:'ear',   pos:V(-0.1080, 1.670, -0.014), dir:V(-1.0, 0.10, 0.12), size:0.0250, ellipse:0.74 },
+  { route:'nose',  pos:V( 0.0130, 1.6300, 0.0850), dir:V( 0.30,-0.76, 0.58), size:0.0080, ellipse:1.20 },
+  { route:'nose',  pos:V(-0.0130, 1.6300, 0.0850), dir:V(-0.30,-0.76, 0.58), size:0.0080, ellipse:1.20 },
+  { route:'mouth', pos:V( 0.0,    1.5960, 0.0760), dir:V( 0.0,-0.30, 0.95), size:0.0230, ellipse:2.20 }
+];
+
+const gateMaterialFor = (color, w, h) => new THREE.ShaderMaterial({
+  transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+  side:THREE.DoubleSide,
+  depthTest:false,
+  uniforms:{ uTime, uColor:{value:new THREE.Color(color)}, uHover:{value:0}, uFade:{value:1},
+             uFacing:{value:1}, uSeed:{value:rnd()*10}, uSize:{value:new THREE.Vector2(w,h)} },
+  vertexShader:`
+    varying vec2 vUv;
+    uniform vec2 uSize;
+    void main(){
+      vUv = uv;
+      // billboard: the portal is a soft ellipse of light that always faces you,
+      // so it never slices into the skin or aliases into a shard
+      vec4 mv = modelViewMatrix*vec4(0.0,0.0,0.0,1.0);
+      mv.xy += position.xy*uSize;
+      gl_Position = projectionMatrix*mv;
+    }`,
+  fragmentShader:`
+    varying vec2 vUv; uniform float uTime, uHover, uFade, uSeed, uFacing; uniform vec3 uColor;
+    void main(){
+      vec2 p = vUv*2.0-1.0;
+      float r = length(p);
+      float t = uTime*0.85 + uSeed;
+      // slow inviting breath
+      float pulse = 0.55 + 0.45*sin(t*1.35);
+      // travelling rings, like something is waiting down there
+      float ring = 0.0;
+      for(int i=0;i<2;i++){
+        float k = fract(t*0.26 + float(i)*0.5);
+        float rr = k*0.95;
+        ring += smoothstep(0.26,0.0,abs(r-rr)) * (1.0-k) * 0.30;
+      }
+      float core = pow(max(0.0, 1.0-r), 2.2);
+      float halo = pow(max(0.0, 1.0-r), 5.0);
+      float a = core*(0.26+0.34*pulse) + ring*(0.30+0.5*uHover) + halo*0.42;
+      a *= smoothstep(1.0, 0.72, r);
+      a *= (1.0 + uHover*1.25) * uFacing;
+      vec3 c = mix(uColor, vec3(1.0), halo*0.65 + uHover*0.20);
+      gl_FragColor = vec4(c*a*uFade, a*uFade);
+      if(gl_FragColor.a < 0.002) discard;
+    }`
+});
+
+const gates = [];
+const gateHitMat = new THREE.MeshBasicMaterial({ colorWrite:false, depthWrite:false });
+
+for(const def of GATE_DEFS){
+  const g = new THREE.Group();
+  const dir = def.dir.clone().normalize();
+  g.position.copy(def.pos).addScaledVector(dir, 0.004);
+  g.lookAt(def.pos.clone().addScaledVector(dir, 1));
+
+  const mat = gateMaterialFor(ROUTE_TINT[def.route].getHex(), def.size*2.6*def.ellipse, def.size*2.6);
+  const disc = new THREE.Mesh(new THREE.PlaneGeometry(1,1), mat);
+  disc.renderOrder = 8;
+  g.add(disc);
+
+  // generous, invisible click target
+  const hit = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.026, def.size*2.6), 10, 8), gateHitMat);
+  hit.userData.route = def.route;
+  g.add(hit);
+
+  bodyGroup.add(g);
+  gates.push({ route:def.route, group:g, mat, hit, pos:def.pos.clone(), dir, size:def.size, facing:1 });
+}
+
+/* ═══════════════════ 6 · THE DEEP WORLD — shared machinery ════════════════ */
+
+const deepWorld = new THREE.Group();
+deepWorld.visible = false;
+scene.add(deepWorld);
+
+const BRAIN_CENTER = V(0, -1000, 0);
+const BRAIN_R = 92;
+
+/** Cached spline: positions, frenet frames, fast lookup. */
+class DeepPath {
+  constructor(points, tension = 0.5, N = 760){
+    this.curve  = smoothCurve(points, tension);
+    this.N      = N;
+    this.frames = this.curve.computeFrenetFrames(N, false);
+    this.points = new Array(N+1);
+    for(let i=0;i<=N;i++) this.points[i] = this.curve.getPointAt(i/N);
+    this.length = this.curve.getLength();
+    this._v = new THREE.Vector3();
+  }
+  pos(t, out){
+    out = out || this._v;
+    const f = clamp(t,0,1)*this.N;
+    const i = Math.min(this.N-1, Math.floor(f)), k = f - i;
+    return out.copy(this.points[i]).lerp(this.points[i+1], k);
+  }
+  idx(t){ return Math.round(clamp(t,0,1)*this.N); }
+  normal(t){ return this.frames.normals[this.idx(t)]; }
+  binormal(t){ return this.frames.binormals[this.idx(t)]; }
+  tangent(t){ return this.frames.tangents[this.idx(t)]; }
+  /** point on the tube wall at parameter t, angle a, radius scale s */
+  onWall(t, a, rx, ry, out){
+    out = out || new THREE.Vector3();
+    const i = this.idx(t);
+    const N = this.frames.normals[i], B = this.frames.binormals[i];
+    this.pos(t, out);
+    out.addScaledVector(N, Math.cos(a)*rx);
+    out.addScaledVector(B, Math.sin(a)*ry);
+    return out;
+  }
+}
+
+/* ── tissue: the hero material of everything below the skin ── */
+function tissueMaterial(opt){
+  const o = Object.assign({
+    deep:0x1a0208, lit:0xff5c62, vein:0xff2f3c, glow:0.55,
+    disp:5.0, freq:0.012, veinScale:0.014, lamp:70, alpha:0.985, wet:0.5
+  }, opt);
+  return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    transparent: true,
+    depthWrite: true,
+    uniforms:{
+      uTime, uHeart,
+      uFade:{value:1},
+      uDeep:{value:new THREE.Color(o.deep)},
+      uLit:{value:new THREE.Color(o.lit)},
+      uVein:{value:new THREE.Color(o.vein)},
+      uGlow:{value:o.glow}, uDisp:{value:o.disp}, uFreq:{value:o.freq},
+      uVeinScale:{value:o.veinScale}, uLamp:{value:o.lamp}, uAlpha:{value:o.alpha},
+      uWet:{value:o.wet}
+    },
+    vertexShader:/* glsl */`
+      varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying float vD;
+      uniform float uTime, uHeart, uDisp, uFreq;
+      ${GLSL_NOISE}
+      void main(){
+        vec3 p = position;
+        float n1 = bjNoise(p*uFreq + vec3(0.0, uTime*0.09, 0.0));
+        float n2 = bjNoise(p*uFreq*3.3 - vec3(uTime*0.15, 0.0, 0.0));
+        float n3 = bjNoise(p*uFreq*0.35 + vec3(0.0, 0.0, uTime*0.04));
+        float d  = n1*uDisp + n2*uDisp*0.30 + n3*uDisp*0.8
+                 + uHeart*uDisp*0.55*(0.55+0.45*n1);
+        p += normal*d;
+        vD = n1*0.5+0.5;
+        vUv = uv;
+        vec4 w = modelMatrix*vec4(p,1.0);
+        vW = w.xyz;
+        vN = normalize(mat3(modelMatrix)*normal);
+        gl_Position = projectionMatrix*viewMatrix*w;
+      }`,
+    fragmentShader:/* glsl */`
+      varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying float vD;
+      uniform vec3 uDeep, uLit, uVein;
+      uniform float uTime, uHeart, uFade, uGlow, uVeinScale, uLamp, uAlpha, uWet, uFreq;
+      ${GLSL_NOISE}
+      void main(){
+        vec3 Vv = normalize(cameraPosition - vW);
+        vec3 N = normalize(vN);
+        if(dot(N, Vv) < 0.0) N = -N;                 // always face the traveller
+        float dist = distance(cameraPosition, vW);
+        float lamp = 1.0/(1.0 + (dist/uLamp)*(dist/uLamp));
+        float ndl  = max(0.0, dot(N, Vv));
+        float fres = pow(1.0 - ndl, 3.0);
+
+        float m     = bjFbm(vW*uFreq*2.4 + vec3(0.0, uTime*0.05, 0.0))*0.5+0.5;
+        float pores = bjNoise(vW*uFreq*26.0)*0.5+0.5;
+
+        // branching vessels: the zero-crossings of two drifting noise fields
+        float w1 = bjNoise(vW*uVeinScale + vec3(0.0, uTime*0.02, 0.0));
+        float w2 = bjNoise(vW*uVeinScale*2.4 + 17.0);
+        float vein = (1.0 - smoothstep(0.0, 0.070, abs(w1)))
+                   + 0.55*(1.0 - smoothstep(0.0, 0.038, abs(w2)));
+        vein = clamp(vein, 0.0, 1.0);
+        float flow = 0.5 + 0.5*sin(dot(vW, vec3(0.055,0.085,0.045)) - uTime*2.4);
+
+        vec3 col = mix(uDeep, uLit, ndl*0.42 + m*0.30);
+        col *= (0.045 + 0.62*lamp);
+        col += uVein*vein*(0.16+0.70*flow)*(0.25+0.85*uHeart)*(0.14+0.75*lamp);
+        col += uLit*fres*uGlow*0.35*(0.20+0.55*lamp);
+        col += vec3(1.0,0.93,0.88)*pow(ndl, 40.0)*lamp*uWet*0.35*(0.35+0.65*pores);
+        col += uDeep*0.35*m;
+
+        float a = mix(uAlpha, uAlpha*0.90, vein);
+        a *= uFade;
+        if(a < 0.012) discard;                       // dissolved tissue stops writing depth
+        gl_FragColor = vec4(col*uFade, a);
+      }`
+  });
+}
+
+/* ── solid props inside the body (bones, teeth, papillae, cilia) ──
+   Lit by a virtual lamp riding on the camera. Works instanced or not. */
+function lampMaterial(opt){
+  const o = Object.assign({
+    color:0xffe9d8, glow:0.35, rim:0.9, lamp:90, emissive:0x000000,
+    wobble:0.0, sway:0.0, transparent:false, blending:THREE.NormalBlending,
+    tipColor:null, tipPower:1.6, depthWrite:true
+  }, opt);
+  return new THREE.ShaderMaterial({
+    transparent:o.transparent, blending:o.blending, depthWrite:o.depthWrite,
+    side: THREE.DoubleSide,
+    uniforms:{
+      uTime, uHeart, uFade:{value:1},
+      uColor:{value:new THREE.Color(o.color)},
+      uTip:{value:new THREE.Color(o.tipColor === null ? o.color : o.tipColor)},
+      uEmis:{value:new THREE.Color(o.emissive)},
+      uGlow:{value:o.glow}, uRim:{value:o.rim}, uLamp:{value:o.lamp},
+      uWobble:{value:o.wobble}, uSway:{value:o.sway}, uTipPow:{value:o.tipPower},
+      uExcite:{value:0}, uWave:{value:-1}
+    },
+    vertexShader:/* glsl */`
+      varying vec3 vW; varying vec3 vN; varying float vH; varying float vSeed; varying float vFire;
+      uniform float uTime, uHeart, uWobble, uSway, uWave;
+      #ifdef USE_INSTANCED_EXTRA
+        attribute float aPhase; attribute vec3 aSway; attribute float aBend; attribute float aT;
+      #endif
+      ${GLSL_NOISE}
+      void main(){
+        mat4 im = mat4(1.0);
+        #ifdef USE_INSTANCING
+          im = instanceMatrix;
+        #endif
+        vec3 p = position;
+        vH = clamp(p.y + 0.5, 0.0, 1.0);
+        vec4 wp = modelMatrix * im * vec4(p, 1.0);
+        vSeed = 0.0; vFire = 0.0;
+        #ifdef USE_INSTANCED_EXTRA
+          vSeed = aPhase;
+          float w = uTime*1.35 + aPhase;
+          float amt = pow(vH, 1.75)*aBend*uSway;
+          wp.xyz += aSway*sin(w)*amt;
+          wp.xyz += normalize(cross(aSway, vec3(0.0,1.0,0.03)))*cos(w*0.81+aPhase)*amt*0.55;
+          // travelling excitation wave (cochlea / olfactory firing)
+          if(uWave >= 0.0){
+            float d = abs(aT - uWave);
+            vFire = exp(-d*d*900.0);
+            wp.xyz += aSway*vFire*aBend*0.8;
+          }
+        #endif
+        wp.xyz += normal*sin(uTime*2.0 + wp.x*0.05 + wp.y*0.04)*uWobble;
+        vW = wp.xyz;
+        vN = normalize(mat3(modelMatrix)*mat3(im)*normal);
+        gl_Position = projectionMatrix*viewMatrix*wp;
+      }`,
+    fragmentShader:/* glsl */`
+      varying vec3 vW; varying vec3 vN; varying float vH; varying float vSeed; varying float vFire;
+      uniform vec3 uColor, uTip, uEmis;
+      uniform float uTime, uHeart, uFade, uGlow, uRim, uLamp, uTipPow, uExcite;
+      void main(){
+        vec3 Vv = normalize(cameraPosition - vW);
+        vec3 N = normalize(vN);
+        if(dot(N,Vv) < 0.0) N = -N;
+        float dist = distance(cameraPosition, vW);
+        float lamp = 1.0/(1.0 + (dist/uLamp)*(dist/uLamp));
+        float ndl = max(0.0, dot(N,Vv));
+        float fres = pow(1.0-ndl, 3.2);
+        vec3 base = mix(uColor, uTip, pow(vH, uTipPow));
+        vec3 col = base*(0.035 + 0.55*lamp*(0.30+0.70*ndl));
+        col += base*fres*uRim*0.30*(0.15+0.6*lamp);
+        float shimmer = 0.5+0.5*sin(uTime*2.2 + vSeed*6.28 + vH*3.0);
+        col += uEmis*(uGlow*0.30*(0.55+0.45*shimmer) + uExcite*0.35 + vFire*0.9)*(0.25+0.75*lamp);
+        col += vec3(1.0)*pow(ndl,50.0)*lamp*0.16;
+        if(uFade < 0.012) discard;
+        gl_FragColor = vec4(col*uFade, uFade);
+      }`
+  });
+}
+
+/** enable the instanced-attribute branch of lampMaterial */
+function withInstancedExtra(mat){
+  mat.defines = Object.assign({}, mat.defines, { USE_INSTANCED_EXTRA: '' });
+  return mat;
+}
+
+/* ── glowing point-sprite field (motes, spores, sparks) ── */
+function moteMaterial(color, size, opacity=1){
+  return new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    uniforms:{
+      uTime, uFade:{value:1}, uScale:{value:innerHeight},
+      uColor:{value:new THREE.Color(color)}, uSize:{value:size}, uOpacity:{value:opacity}
+    },
+    vertexShader:`
+      attribute float aSize; attribute float aPhase; attribute vec3 aDrift;
+      varying float vA;
+      uniform float uTime, uScale, uSize;
+      void main(){
+        vec3 p = position + aDrift*sin(uTime*0.5 + aPhase)*1.0;
+        p.y += sin(uTime*0.7 + aPhase*2.1)*aSize*1.6;
+        vec4 mv = modelViewMatrix*vec4(p,1.0);
+        gl_Position = projectionMatrix*mv;
+        gl_PointSize = clamp(aSize*uSize*uScale*0.001/max(0.5,-mv.z), 0.0, 26.0);
+        vA = 0.35+0.65*(0.5+0.5*sin(uTime*1.7+aPhase*3.3));
+      }`,
+    fragmentShader:`
+      varying float vA; uniform vec3 uColor; uniform float uFade, uOpacity;
+      void main(){
+        float d = length(gl_PointCoord-0.5);
+        float a = smoothstep(0.5,0.0,d);
+        a *= a;
+        gl_FragColor = vec4(uColor*a*vA*0.85*uFade*uOpacity, a*vA*uFade*uOpacity);
+      }`
+  });
+}
+
+function makeMotes(count, place, color, size, opacity=1){
+  const pos = new Float32Array(count*3), siz = new Float32Array(count),
+        pha = new Float32Array(count),   dri = new Float32Array(count*3);
+  const p = new THREE.Vector3();
+  for(let i=0;i<count;i++){
+    place(i, p);
+    pos[i*3]=p.x; pos[i*3+1]=p.y; pos[i*3+2]=p.z;
+    siz[i] = rr(0.5,2.4);
+    pha[i] = rnd()*TAU;
+    dri[i*3]=rr(-1,1); dri[i*3+1]=rr(-1,1); dri[i*3+2]=rr(-1,1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  g.setAttribute('aSize', new THREE.BufferAttribute(siz,1));
+  g.setAttribute('aPhase', new THREE.BufferAttribute(pha,1));
+  g.setAttribute('aDrift', new THREE.BufferAttribute(dri,3));
+  const m = moteMaterial(color, size, opacity);
+  const pts = new THREE.Points(g, m);
+  pts.frustumCulled = false;
+  return pts;
+}
+
+/* ── blood: instanced cells rushing through vein-highways under the wall ── */
+function makeBloodStream(path, { count=520, from=0, to=1, radius, tint=0xff2a2a, speed=0.055, scale=1 }){
+  const geo = new THREE.SphereGeometry(1, 10, 7);
+  geo.scale(1, 0.42, 1);
+  const mat = lampMaterial({
+    color:0xff2b1e, tipColor:0xff8a6a, glow:1.0, rim:1.6, lamp:150,
+    emissive:0xff2a14, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false
+  });
+  mat.uniforms.uColor.value.set(tint);
+  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.renderOrder = -1;
+
+  const cells = [];
+  for(let i=0;i<count;i++){
+    cells.push({
+      t: rr(from,to),
+      lane: (rnd()*7)|0,
+      a: rnd()*TAU,
+      wob: rr(0.85,1.25),
+      spd: rr(0.55,1.5)*speed,
+      s: rr(0.55,1.35)*scale,
+      spin: rr(-2,2)
+    });
+  }
+  const dummy = new THREE.Object3D();
+  const p = new THREE.Vector3();
+  mesh.userData.update = (dt, time) => {
+    for(let i=0;i<count;i++){
+      const c = cells[i];
+      c.t += c.spd*dt;
+      if(c.t > to) c.t = from + (c.t - to)%Math.max(0.001,(to-from));
+      const r = radius(c.t);
+      const ang = c.a + Math.sin(time*0.4 + c.lane)*0.06;
+      const rad = r*(1.10 + 0.10*Math.sin(time*0.8 + c.lane*1.7))*c.wob;
+      path.onWall(c.t, ang, rad, rad, p);
+      dummy.position.copy(p);
+      dummy.rotation.set(time*c.spin*0.3, time*c.spin*0.2, c.a);
+      const s = c.s * r * 0.035;
+      dummy.scale.set(s,s,s);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+  return mesh;
+}
+
+/* ── cilia / hair-cell forests: instanced, swaying on the GPU ── */
+function makeCiliaField(path, {
+  count=3200, from=0, to=1, radius, len=[8,26], thick=[0.5,1.3],
+  color=0x1d5a63, tip=0x7ffff0, emissive=0x2ff0d8, glow=0.55, sway=1.0, inward=0.86
+}){
+  // centred on y so vH (= y + 0.5) runs 0 at the root → 1 at the tip
+  const geo = new THREE.CylinderGeometry(0.06, 1.0, 1.0, 6, 4, false);
+  const mat = withInstancedExtra(lampMaterial({
+    color, tipColor:tip, emissive, glow, rim:1.1, lamp:58, sway, tipPower:1.5,
+    transparent:true, blending:THREE.AdditiveBlending, depthWrite:false
+  }));
+  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  mesh.frustumCulled = false;
+
+  const aPhase = new Float32Array(count);
+  const aSway  = new Float32Array(count*3);
+  const aBend  = new Float32Array(count);
+  const aT     = new Float32Array(count);
+
+  const dummy = new THREE.Object3D();
+  const base = new THREE.Vector3(), tipP = new THREE.Vector3(), axis = new THREE.Vector3();
+  const up = new THREE.Vector3(0,1,0);
+  const q = new THREE.Quaternion();
+  const sw = new THREE.Vector3();
+
+  for(let i=0;i<count;i++){
+    const t = lerp(from, to, rnd());
+    const a = rnd()*TAU;
+    const r = radius(t);
+    path.onWall(t, a, r*0.995, r*0.995, base);
+    path.pos(t, tipP);
+    // point mostly inward, with a lean along the flow
+    axis.copy(tipP).sub(base).normalize().multiplyScalar(inward);
+    axis.addScaledVector(path.tangent(t), rr(-0.45, 0.55));
+    axis.normalize();
+    const L = rr(len[0], len[1]);
+    const th = rr(thick[0], thick[1]);
+    q.setFromUnitVectors(up, axis);
+    // the geometry is centred, so push it half a length in so its root sits on the wall
+    dummy.position.copy(base).addScaledVector(axis, L*0.5);
+    dummy.quaternion.copy(q);
+    dummy.scale.set(th, L, th);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+
+    aPhase[i] = rnd()*TAU;
+    aBend[i]  = L*rr(0.16,0.34);
+    aT[i]     = t;
+    sw.copy(path.tangent(t)).cross(axis).normalize();
+    if(!isFinite(sw.x)) sw.set(1,0,0);
+    aSway[i*3]=sw.x; aSway[i*3+1]=sw.y; aSway[i*3+2]=sw.z;
+  }
+  geo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(aPhase,1));
+  geo.setAttribute('aSway',  new THREE.InstancedBufferAttribute(aSway,3));
+  geo.setAttribute('aBend',  new THREE.InstancedBufferAttribute(aBend,1));
+  geo.setAttribute('aT',     new THREE.InstancedBufferAttribute(aT,1));
+  return mesh;
+}
+
+/* ── every route is registered here ── */
+const routes = {};
+
+function registerRoute(id, def){
+  def.id = id;
+  def.group.visible = false;
+  deepWorld.add(def.group);
+  def.tickers  = def.tickers || [];
+  def.fades    = collectFades(def.group);
+  def.updaters = [];
+  def.group.traverse(o=>{ if(o.userData && o.userData.update) def.updaters.push(o.userData.update); });
+  routes[id] = def;
+  return def;
+}
+
+/** collect every material with a uFade uniform so a route can dissolve */
+function collectFades(group){
+  const out = [];
+  group.traverse(o=>{
+    const m = o.material;
+    if(!m) return;
+    const list = Array.isArray(m) ? m : [m];
+    for(const mm of list) if(mm.uniforms && mm.uniforms.uFade) out.push(mm.uniforms.uFade);
+  });
+  return out;
+}
+
+/* ══════════════════════ 7 · ROUTE ONE — THE EAR CANAL ═════════════════════ */
+
+function buildEarRoute(){
+  const group = new THREE.Group();
+  const tickers = [];
+
+  const pts = [
+    V(-1080,-930, 150), V(-1010,-944,  96), V(-948,-968,  38), V(-886,-982, -26),
+    V(-822,-966, -66),  V(-758,-944, -44), V(-700,-958,  14), V(-648,-984,  46),
+    V(-598,-1000, 30),  V(-548,-1008, -6), V(-498,-1002,-44), V(-452,-988, -30),
+    V(-414,-982,  -6)
+  ];
+  // …and then the cochlea: a shrinking helix around the +x axis
+  for(let k=0;k<=44;k++){
+    const u = k/44;
+    const ang = -u*TAU*2.15 + Math.PI*0.5;
+    const rad = lerp(64, 24, u*u*0.85 + u*0.15);
+    pts.push(V(
+      lerp(-392, -300, easeOutCubic(u)),
+      -998 + Math.sin(ang)*rad*0.88,
+      Math.cos(ang)*rad
+    ));
+    if(k === 44) pts[pts.length-1].set(-300, -998, 22);
+  }
+  pts.push(V(-286,-1000, 0), V(-262,-1000, 0));
+
+  const path = new DeepPath(pts, 0.5, 900);
+
+  // canyon → narrow drum gap → ossicle hall → cochlear spiral
+  const radius = (t) => {
+    let r = 62;
+    r = lerp(r, 40, smooth(0.10, 0.30, t));
+    r = lerp(r, 26, smooth(0.32, 0.42, t));     // the drum's throat
+    r = lerp(r, 54, smooth(0.44, 0.58, t));     // hall of the little bones
+    r = lerp(r, 21, smooth(0.62, 0.76, t));     // into the spiral
+    r = lerp(r, 26, smooth(0.90, 1.00, t));
+    return r * (1 + 0.13*Math.sin(t*54) + 0.07*Math.sin(t*17));
+  };
+
+  const wall = new THREE.Mesh(
+    ellipticTube(path.curve, { segments:900, radial:44, radius:(t)=>{ const r=radius(t); return [r, r*(t<0.6?0.86:1.0)]; }, uvRepeat:26 }),
+    tissueMaterial({ deep:0x14040a, lit:0xff8a72, vein:0xff3a48, glow:0.55, disp:3.4, freq:0.0135, veinScale:0.011, lamp:48, wet:0.75 })
+  );
+  wall.frustumCulled = false;
+  group.add(wall);
+
+  group.add(makeBloodStream(path, { count:560, radius, tint:0xff3320, speed:0.05 }));
+
+  // wax dust & floating debris in the canyon
+  group.add(makeMotes(420, (i,p)=>{
+    const t = rnd();
+    path.onWall(t, rnd()*TAU, radius(t)*rr(0.1,0.85), radius(t)*rr(0.1,0.85), p);
+  }, 0xffd9a0, 1.2, 0.34));
+
+  // ── the eardrum: a membrane the camera punches through ──
+  const drumT = 0.365;
+  const drumPos = path.pos(drumT, new THREE.Vector3());
+  const drumGeo = new THREE.CircleGeometry(radius(drumT)*2.6, 96, 0, TAU);
+  const drumMat = new THREE.ShaderMaterial({
+    transparent:true, side:THREE.DoubleSide, depthWrite:false, blending:THREE.AdditiveBlending,
+    uniforms:{ uTime, uHeart, uFade:{value:1}, uHit:{value:0} },
+    vertexShader:`
+      varying vec2 vUv; varying float vR; varying vec3 vW;
+      uniform float uTime, uHit;
+      void main(){
+        vUv = uv;
+        vec3 p = position;
+        float r = length(p.xy)/${(radius(drumT)*2.6).toFixed(2)};
+        vR = r;
+        // standing waves — the drum is always listening
+        float d = sin(r*22.0 - uTime*9.0)*exp(-r*2.2)*0.5
+                + sin(r*7.0 - uTime*3.7)*exp(-r*1.1)*0.9
+                + sin(uTime*17.0)*0.25*exp(-r*3.0);
+        p.z += d*(1.6 + 9.0*uHit)*(1.0-r*0.65);
+        vec4 w = modelMatrix*vec4(p,1.0);
+        vW = w.xyz;
+        gl_Position = projectionMatrix*viewMatrix*w;
+      }`,
+    fragmentShader:`
+      varying vec2 vUv; varying float vR; varying vec3 vW;
+      uniform float uTime, uFade, uHit;
+      void main(){
+        float ring = 0.5+0.5*sin(vR*46.0 - uTime*9.0);
+        float film = pow(1.0-vR, 1.4);
+        vec3 irid = 0.5 + 0.5*cos(6.2831*(vec3(0.0,0.33,0.67) + vR*3.2 - uTime*0.35));
+        float a = film*(0.075 + 0.20*ring*ring) * (1.0 + uHit*1.4);
+        vec3 c = mix(vec3(1.0,0.86,0.72), irid, 0.55)*a*(0.55+uHit*1.1);
+        gl_FragColor = vec4(c*uFade, a*uFade*0.8);
+      }`
+  });
+  const drum = new THREE.Mesh(drumGeo, drumMat);
+  drum.position.copy(drumPos);
+  drum.lookAt(drumPos.clone().add(path.tangent(drumT)));
+  drum.renderOrder = 4;
+  group.add(drum);
+
+  // ── the ossicles: hammer, anvil, stirrup — towering pale monuments ──
+  function boneCluster(center, scale, seedRot){
+    const parts = [
+      blob(1.0,0.55,0.55, 0,0,0, 18,12),
+      blob(0.34,1.5,0.34, 0.35,1.0,0, 16,12),
+      blob(0.45,0.42,0.9, -0.6,0.35,0.1, 16,12),
+      blob(0.25,0.25,1.5, 0.1,-0.6,0.6, 14,10)
+    ];
+    const g = BufferGeometryUtils.mergeGeometries(parts, false);
+    const m = new THREE.Mesh(g, boneMat);
+    m.position.copy(center);
+    m.scale.setScalar(scale);
+    m.rotation.set(seedRot, seedRot*1.7, seedRot*0.5);
+    return m;
+  }
+  const boneMat = lampMaterial({
+    color:0x2f4256, tipColor:0xeef8ff, emissive:0x8fe2ff, glow:0.45, rim:1.9, lamp:60, wobble:0.35, tipPower:1.0
+  });
+  const ossT = [0.485, 0.545, 0.605];
+  const ossScale = [13, 10.5, 8];
+  ossT.forEach((t,i)=>{
+    const c = path.pos(t, new THREE.Vector3());
+    const n = path.normal(t), b = path.binormal(t);
+    // hang them off the world-up axis so they swing through frame as you fly by
+    const horiz = new THREE.Vector3().crossVectors(path.tangent(t), V(0,1,0)).normalize();
+    const off = c.clone()
+      .addScaledVector(V(0,1,0), (i===1 ? -1 : 1)*radius(t)*0.42)
+      .addScaledVector(horiz,    (i%2 ? 1 : -1)*radius(t)*0.34);
+    group.add(boneCluster(off, ossScale[i], i*1.7));
+    // ligaments: thin glowing filaments anchoring the bones to the wall
+    const lig = new THREE.Mesh(
+      ellipticTube(smoothCurve([off.clone(), off.clone().addScaledVector(n, radius(t)*0.9).addScaledVector(b, radius(t)*0.4), path.onWall(t, i*2.1, radius(t), radius(t), new THREE.Vector3())],0.5),
+        { segments:24, radial:6, radius:()=>[1.1,1.1] }),
+      lampMaterial({ color:0x2b4a66, tipColor:0x9fe8ff, emissive:0x59c8ff, glow:0.5, rim:1.2, lamp:70 })
+    );
+    group.add(lig);
+  });
+
+  // ── the cochlea: a spiral lit by a travelling wave of hair cells ──
+  const hair = makeCiliaField(path, {
+    count:4200, from:0.60, to:0.985, radius,
+    len:[1.8,4.6], thick:[0.16,0.38],
+    color:0x07202f, tip:0xcfefff, emissive:0x54b8ff, glow:0.9, sway:0.55, inward:0.95
+  });
+  group.add(hair);
+  // a golden filament running down the spiral's core: the auditory nerve
+  const nerveCurve = smoothCurve(
+    Array.from({length:60}, (_,k)=>{
+      const t = lerp(0.60, 1.0, k/59);
+      return path.pos(t, new THREE.Vector3()).addScaledVector(path.normal(t), radius(t)*0.42);
+    }), 0.5);
+  const nerve = new THREE.Mesh(
+    ellipticTube(nerveCurve, { segments:220, radial:8, radius:()=>[2.0,2.0] }),
+    lampMaterial({ color:0x4a3006, tipColor:0xffd88a, emissive:0xffb64a, glow:1.1, rim:1.8, lamp:70, wobble:0.4 })
+  );
+  group.add(nerve);
+
+  // canyon-mouth glow, so the entrance reads as "outside"
+  const mouthGlow = new THREE.Mesh(
+    new THREE.SphereGeometry(radius(0)*1.5, 20, 14),
+    new THREE.ShaderMaterial({
+      transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.BackSide,
+      uniforms:{ uFade:{value:1}, uTime },
+      vertexShader:`varying vec3 vN; void main(){ vN=normalize(normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+      fragmentShader:`varying vec3 vN; uniform float uFade,uTime;
+        void main(){ float a = pow(max(0.0,vN.z*0.5+0.5),2.0)*0.35; gl_FragColor = vec4(vec3(1.0,0.85,0.7)*a*uFade, a*uFade); }`
+    })
+  );
+  mouthGlow.position.copy(path.pos(0.005, new THREE.Vector3()));
+  group.add(mouthGlow);
+
+  tickers.push((dt, time, camT) => {
+    drumMat.uniforms.uHit.value = Math.max(0, 1 - Math.abs(camT - drumT)*26);
+    hair.material.uniforms.uWave.value = (camT > 0.58)
+      ? 0.60 + ((time*0.35)%1)*0.40
+      : -1;
+    hair.material.uniforms.uExcite.value = smooth(0.58, 0.72, camT)*0.5;
+  });
+
+  return registerRoute('ear', {
+    name:'The ear canal',
+    label:'ACOUSTIC CANYON',
+    path, radius, group, tickers,
+    tint: ROUTE_TINT.ear,
+    flash:'rgba(150,230,255,',
+    speed: (t) => 0.85*(1 - 0.45*smooth(0.30,0.40,t)*(1-smooth(0.44,0.52,t)))
+                 * (1 - 0.42*smooth(0.48,0.56,t)*(1-smooth(0.60,0.68,t)))
+                 * (1 + 0.55*smooth(0.14,0.26,t)*(1-smooth(0.30,0.36,t)))
+                 * (1 - 0.35*smooth(0.86,0.96,t)),
+    beats:[
+      { p:0.06, kicker:'The ear canal', line:'You are two hundredths of a millimetre tall. This tunnel is only as wide as a pencil.' },
+      { p:0.34, kicker:'The eardrum', line:'Thinner than a sheet of paper — it moves less than an atom is wide when someone whispers your name.' },
+      { p:0.52, kicker:'Hammer · anvil · stirrup', line:'The three smallest bones in your body. All three together would sit on a fingernail.' },
+      { p:0.74, kicker:'The cochlea', line:'A spiral of 15,000 hair cells. Each one is tuned to its own note, like a piano rolled into a snail shell.' },
+      { p:0.93, kicker:'The auditory nerve', line:'Sound is now electricity — riding to the brain at 100 metres per second.' }
+    ]
+  });
+}
+
+/* ═════════════════════ 8 · ROUTE TWO — THE NASAL CAVERN ═══════════════════ */
+
+function buildNoseRoute(){
+  const group = new THREE.Group();
+  const tickers = [];
+
+  const pts = [
+    V( 40,-1120, 1180), V( 20,-1096, 1108), V(-26,-1064, 1030), V(-52,-1040,  952),
+    V(-30,-1026,  876), V( 26,-1018,  800), V( 62,-1010,  724), V( 46,-1000,  650),
+    V( -8, -992,  576), V(-46, -986,  502), V(-34, -984,  428), V( 14, -988,  356),
+    V( 40, -992,  292), V( 22, -996,  236), V(-10,-1000, 186), V(-8,-1000, 146)
+  ];
+  const path = new DeepPath(pts, 0.5, 820);
+
+  const radius = (t) => {
+    let r = 30;
+    r = lerp(r, 46, smooth(0.05, 0.22, t));
+    r = lerp(r, 27, smooth(0.30, 0.44, t));
+    r = lerp(r, 52, smooth(0.50, 0.66, t));   // the turbinate hall
+    r = lerp(r, 34, smooth(0.72, 0.84, t));
+    r = lerp(r, 40, smooth(0.90, 1.00, t));
+    return r*(1 + 0.16*Math.sin(t*63) + 0.09*Math.sin(t*23 + 1.3));
+  };
+
+  const wall = new THREE.Mesh(
+    ellipticTube(path.curve, { segments:820, radial:44, radius:(t)=>{ const r=radius(t); return [r*1.06, r*0.92]; }, uvRepeat:24 }),
+    tissueMaterial({ deep:0x160610, lit:0xff9a86, vein:0xff4a5e, glow:0.6, disp:2.6, freq:0.02, veinScale:0.017, lamp:40, wet:0.95 })
+  );
+  wall.frustumCulled = false;
+  group.add(wall);
+
+  group.add(makeBloodStream(path, { count:620, radius, tint:0xff2f2a, speed:0.07 }));
+
+  // ── the kelp forest: cilia everywhere, swaying in the airstream ──
+  const cilia = makeCiliaField(path, {
+    count:4600, from:0.02, to:0.92, radius,
+    len:[5,13], thick:[0.30,0.8],
+    color:0x06222a, tip:0xa8fff2, emissive:0x35f0d0, glow:0.9, sway:1.35, inward:0.8
+  });
+  group.add(cilia);
+
+  // scent particles streaming past
+  group.add(makeMotes(700, (i,p)=>{
+    const t = rnd();
+    const r = radius(t)*rr(0.05,0.8);
+    path.onWall(t, rnd()*TAU, r, r, p);
+  }, 0xffe6b0, 1.5, 0.42));
+
+  // ── the olfactory bulb: receptors that fire as you pass ──
+  const bulbT = 0.80;
+  // the bulb hangs off to one side, so the flight passes it rather than through it
+  const bulbCenter = path.pos(bulbT, new THREE.Vector3())
+    .addScaledVector(path.normal(bulbT), -radius(bulbT)*1.45)
+    .addScaledVector(path.binormal(bulbT), radius(bulbT)*0.55);
+  const bulb = new THREE.Group();
+  bulb.position.copy(bulbCenter);
+  group.add(bulb);
+
+  const recGeo = new THREE.IcosahedronGeometry(1, 1);
+  const recMat = withInstancedExtra(lampMaterial({
+    color:0x2a1030, tipColor:0xffe0b0, emissive:0xffb45a, glow:1.5, rim:1.9, lamp:70
+  }));
+  const RECN = 900;
+  const receptors = new THREE.InstancedMesh(recGeo, recMat, RECN);
+  receptors.frustumCulled = false;
+  {
+    const dummy = new THREE.Object3D();
+    const aPhase = new Float32Array(RECN), aSway = new Float32Array(RECN*3),
+          aBend = new Float32Array(RECN),  aT = new Float32Array(RECN);
+    for(let i=0;i<RECN;i++){
+      const th = rnd()*TAU, ph = Math.acos(rr(-1,1));
+      const rad = 30*Math.pow(rnd(),0.34);
+      dummy.position.set(
+        Math.sin(ph)*Math.cos(th)*rad*1.25,
+        Math.cos(ph)*rad*0.85,
+        Math.sin(ph)*Math.sin(th)*rad
+      );
+      const s = rr(0.7,2.3);
+      dummy.scale.set(s,s,s);
+      dummy.rotation.set(rnd()*TAU, rnd()*TAU, rnd()*TAU);
+      dummy.updateMatrix();
+      receptors.setMatrixAt(i, dummy.matrix);
+      aPhase[i]=rnd()*TAU; aBend[i]=0; aT[i]=rnd();
+      aSway[i*3]=0; aSway[i*3+1]=1; aSway[i*3+2]=0;
+    }
+    recGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(aPhase,1));
+    recGeo.setAttribute('aSway',  new THREE.InstancedBufferAttribute(aSway,3));
+    recGeo.setAttribute('aBend',  new THREE.InstancedBufferAttribute(aBend,1));
+    recGeo.setAttribute('aT',     new THREE.InstancedBufferAttribute(aT,1));
+  }
+  bulb.add(receptors);
+
+  // fireworks: short-lived sparks bursting off the receptors
+  const FN = 2600;
+  const fw = (()=>{
+    const pos = new Float32Array(FN*3), siz = new Float32Array(FN),
+          pha = new Float32Array(FN), dri = new Float32Array(FN*3);
+    for(let i=0;i<FN;i++){
+      const th = rnd()*TAU, ph = Math.acos(rr(-1,1)), rad = rr(8,48);
+      pos[i*3]   = Math.sin(ph)*Math.cos(th)*rad*1.25;
+      pos[i*3+1] = Math.cos(ph)*rad*0.9;
+      pos[i*3+2] = Math.sin(ph)*Math.sin(th)*rad;
+      siz[i]=rr(0.6,2.6); pha[i]=rnd()*TAU;
+      dri[i*3]=rr(-6,6); dri[i*3+1]=rr(-6,6); dri[i*3+2]=rr(-6,6);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos,3));
+    g.setAttribute('aSize', new THREE.BufferAttribute(siz,1));
+    g.setAttribute('aPhase', new THREE.BufferAttribute(pha,1));
+    g.setAttribute('aDrift', new THREE.BufferAttribute(dri,3));
+    const m = moteMaterial(0xffc46a, 3.0, 1.0);
+    const p = new THREE.Points(g,m);
+    p.frustumCulled = false;
+    return p;
+  })();
+  bulb.add(fw);
+
+  // nerve fibres leaving the bulb toward the brain
+  for(let i=0;i<30;i++){
+    const a = rnd()*TAU, r0 = rr(10,30);
+    const start = new THREE.Vector3(Math.cos(a)*r0*1.2, Math.sin(a)*r0*0.8, rr(-20,8)).add(bulbCenter);
+    // fibres hug the wall on their way out, so the flight path stays clear
+    const end = path.onWall(0.99, rr(0,TAU), radius(0.99)*0.86, radius(0.99)*0.86, new THREE.Vector3());
+    const mid = start.clone().lerp(end, 0.5)
+      .addScaledVector(path.normal(0.9), rr(-30,-12))
+      .add(V(rr(-16,16), rr(-14,14), rr(-16,16)));
+    const rw = rr(0.35, 0.9);
+    const fibre = new THREE.Mesh(
+      ellipticTube(smoothCurve([start, mid, end],0.5), { segments:36, radial:8, radius:()=>[rw, rw] }),
+      lampMaterial({ color:0x3a2a10, tipColor:0xffd07a, emissive:0xffb040, glow:0.9, rim:1.4, lamp:90, wobble:0.5 })
+    );
+    group.add(fibre);
+  }
+
+  tickers.push((dt, time, camT)=>{
+    const near = smooth(0.60, 0.80, camT)*(1 - smooth(0.94,1.0,camT));
+    recMat.uniforms.uExcite.value = near*(0.55 + 0.45*Math.sin(time*7.0));
+    recMat.uniforms.uWave.value = near > 0.05 ? ((time*0.5)%1) : -1;
+    fw.material.uniforms.uOpacity.value = near;
+    cilia.material.uniforms.uSway.value = 1.35 + 0.9*Math.sin(time*0.9);
+  });
+
+  return registerRoute('nose', {
+    name:'The nasal cavern',
+    label:'FOREST OF CILIA',
+    path, radius, group, tickers,
+    tint: ROUTE_TINT.nose,
+    flash:'rgba(255,205,150,',
+    speed: (t) => 1.12*(1 + 0.5*smooth(0.05,0.2,t)*(1-smooth(0.34,0.46,t)))
+                 * (1 - 0.45*smooth(0.5,0.6,t)*(1-smooth(0.66,0.74,t)))
+                 * (1 - 0.5*smooth(0.74,0.86,t)),
+    beats:[
+      { p:0.05, kicker:'The nostril', line:'Twenty thousand litres of air come through here every day. You are riding one breath of it.' },
+      { p:0.28, kicker:'The cilia forest', line:'A million tiny hairs, all rowing the same way — they sweep this whole cavern clean twice an hour.' },
+      { p:0.58, kicker:'The turbinates', line:'These curling ridges warm the air to body temperature in less than half a second.' },
+      { p:0.80, kicker:'The olfactory bulb', line:'Every spark is a smell being recognised. You can tell apart about a trillion of them.' },
+      { p:0.95, kicker:'Straight to the brain', line:'Smell is the only sense that skips the queue — it reaches your memories first.' }
+    ]
+  });
+}
+
+/* ═══════════════════ 9 · ROUTE THREE — THE GREAT MOUTH ════════════════════ */
+
+function buildMouthRoute(){
+  const group = new THREE.Group();
+  const tickers = [];
+
+  const pts = [
+    V(1180,-1006,  120), V(1090,-1004,   72), V(1000,-1002,   26), V( 910,-1004,  -10),
+    V( 820,-1010,  -26), V( 730,-1014,  -18), V( 640,-1016,   14), V( 556,-1020,   40),
+    V( 480,-1032,   30), V( 420,-1058,   -6), V( 380,-1096,  -30), V( 356,-1140,  -26),
+    V( 330,-1176,    0), V( 288,-1196,   26), V( 232,-1198,   30), V( 178,-1182,   16),
+    V( 140,-1156,    0)
+  ];
+  const path = new DeepPath(pts, 0.5, 860);
+
+  const radius = (t) => {
+    let r = 120;
+    r = lerp(r, 175, smooth(0.04, 0.26, t));    // the great cavern
+    r = lerp(r, 120, smooth(0.40, 0.56, t));
+    r = lerp(r,  58, smooth(0.58, 0.70, t));    // the throat closes in
+    r = lerp(r,  42, smooth(0.74, 0.86, t));
+    r = lerp(r,  64, smooth(0.90, 1.00, t));
+    return r*(1 + 0.10*Math.sin(t*38) + 0.05*Math.sin(t*13));
+  };
+
+  const wall = new THREE.Mesh(
+    ellipticTube(path.curve, { segments:860, radial:48, radius:(t)=>{ const r=radius(t); return [r, r*(t<0.5?0.72:0.95)]; }, uvRepeat:20 }),
+    tissueMaterial({ deep:0x1c0410, lit:0xff7f92, vein:0xff2f52, glow:0.5, disp:6.5, freq:0.006, veinScale:0.006, lamp:120, wet:1.1 })
+  );
+  wall.frustumCulled = false;
+  group.add(wall);
+
+  group.add(makeBloodStream(path, { count:640, radius, tint:0xff2438, speed:0.045, scale:1.5 }));
+
+  // ── the tongue: a rolling landscape with glowing papillae ──
+  const TW = 300, TL = 820, TSEG = 128;
+  const tongueGeo = new THREE.PlaneGeometry(TW, TL, TSEG, TSEG);
+  tongueGeo.rotateX(-Math.PI/2);
+  {
+    const pos = tongueGeo.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const x = pos.getX(i), z = pos.getZ(i);
+      const u = x/TW, v = z/TL;
+      // a long dome, highest down the middle, dipping at the edges
+      let h = Math.cos(clamp(u,-0.5,0.5)*Math.PI)*46 + Math.cos(clamp(v,-0.5,0.5)*Math.PI)*30;
+      h += fbm3(x*0.010, 0, z*0.010, 4)*26;
+      h += fbm3(x*0.045, 5, z*0.045, 3)*7;
+      h -= Math.pow(Math.abs(u)*2, 4)*40;
+      pos.setY(i, h);
+    }
+    tongueGeo.computeVertexNormals();
+  }
+  const tongueMat = tissueMaterial({
+    deep:0x28030e, lit:0xff6f86, vein:0xff3a63, glow:0.42, disp:4.2, freq:0.009, veinScale:0.010, lamp:150, wet:1.3, alpha:1.0
+  });
+  tongueMat.side = THREE.FrontSide;
+  const tongue = new THREE.Mesh(tongueGeo, tongueMat);
+  const tongueAnchor = path.pos(0.20, new THREE.Vector3());
+  tongue.position.set(tongueAnchor.x - 40, tongueAnchor.y - 128, tongueAnchor.z);
+  tongue.rotation.y = Math.PI/2;
+  group.add(tongue);
+
+  // sample the tongue surface so papillae sit exactly on it
+  const tongueHeight = (lx, lz) => {
+    const u = lx/TW, v = lz/TL;
+    let h = Math.cos(clamp(u,-0.5,0.5)*Math.PI)*46 + Math.cos(clamp(v,-0.5,0.5)*Math.PI)*30;
+    h += fbm3(lx*0.010, 0, lz*0.010, 4)*26;
+    h += fbm3(lx*0.045, 5, lz*0.045, 3)*7;
+    h -= Math.pow(Math.abs(u)*2, 4)*40;
+    return h;
+  };
+
+  const PN = 5200;
+  const papGeo = new THREE.SphereGeometry(0.5, 9, 7);
+  const papMat = withInstancedExtra(lampMaterial({
+    color:0x4a0c24, tipColor:0xffb0cf, emissive:0xff4e86, glow:1.1, rim:1.6, lamp:130, sway:0.5, tipPower:1.8
+  }));
+  const papillae = new THREE.InstancedMesh(papGeo, papMat, PN);
+  papillae.frustumCulled = false;
+  {
+    const dummy = new THREE.Object3D();
+    const aPhase = new Float32Array(PN), aSway = new Float32Array(PN*3),
+          aBend = new Float32Array(PN), aT = new Float32Array(PN);
+    for(let i=0;i<PN;i++){
+      const lx = rr(-TW*0.44, TW*0.44), lz = rr(-TL*0.46, TL*0.46);
+      const ly = tongueHeight(lx, lz);
+      // local → world (the tongue is rotated 90° about Y)
+      const wx = tongue.position.x + lz;
+      const wz = tongue.position.z - lx;
+      const wy = tongue.position.y + ly;
+      const s = rr(2.6, 8.5);
+      const sy = s*rr(1.1, 2.2);
+      dummy.position.set(wx, wy + sy*0.5, wz);   // root planted on the surface
+      dummy.scale.set(s*rr(0.5,0.9), sy, s*rr(0.5,0.9));
+      dummy.rotation.set(rr(-0.25,0.25), rnd()*TAU, rr(-0.25,0.25));
+      dummy.updateMatrix();
+      papillae.setMatrixAt(i, dummy.matrix);
+      aPhase[i]=rnd()*TAU; aBend[i]=s*0.25; aT[i]=rnd();
+      aSway[i*3]=1; aSway[i*3+1]=0; aSway[i*3+2]=0;
+    }
+    papGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(aPhase,1));
+    papGeo.setAttribute('aSway',  new THREE.InstancedBufferAttribute(aSway,3));
+    papGeo.setAttribute('aBend',  new THREE.InstancedBufferAttribute(aBend,1));
+    papGeo.setAttribute('aT',     new THREE.InstancedBufferAttribute(aT,1));
+  }
+  group.add(papillae);
+
+  // ── the teeth: stalactites and stalagmites at the cavern mouth ──
+  const toothGeo = (()=>{
+    // wide root at y=-0.5, point at y=+0.5 → vH runs root→tip
+    const g = new THREE.CylinderGeometry(0.05, 1.0, 1.0, 10, 4);
+    const pos = g.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const y = pos.getY(i);
+      const k = 1 + 0.12*Math.sin(y*9.0);
+      pos.setX(i, pos.getX(i)*k);
+      pos.setZ(i, pos.getZ(i)*k);
+    }
+    g.computeVertexNormals();
+    return g;
+  })();
+  const toothMat = lampMaterial({
+    color:0x9fb4c8, tipColor:0xffffff, emissive:0xbfe4ff, glow:0.14, rim:2.1, lamp:200, tipPower:1.2
+  });
+  const TEETH = 34;
+  const teeth = new THREE.InstancedMesh(toothGeo, toothMat, TEETH);
+  teeth.frustumCulled = false;
+  {
+    const dummy = new THREE.Object3D();
+    const tT = 0.085;
+    const c = path.pos(tT, new THREE.Vector3());
+    const r = radius(tT);
+    const tan = path.tangent(tT).clone();
+    const horiz = new THREE.Vector3().crossVectors(tan, V(0,1,0)).normalize();
+    const half = TEETH/2;
+    for(let i=0;i<TEETH;i++){
+      const up = i < half;                       // hanging from the palate
+      const k = (i % half) / (half - 1);
+      const a = lerp(-1.15, 1.15, k);            // the dental arch
+      const s = rr(28, 46)*(0.72 + 0.5*Math.cos(a));
+      const p = c.clone()
+        .addScaledVector(horiz, Math.sin(a)*r*0.80)
+        .addScaledVector(tan, (Math.cos(a)-0.55)*r*0.42);
+      p.y += up ? (r*0.60 - s*0.5) : (-r*0.62 + s*0.5);
+      dummy.position.copy(p);
+      dummy.scale.set(s*0.44, s, s*0.44);
+      dummy.rotation.set(up ? Math.PI : 0, rnd()*0.5, rr(-0.14,0.14));
+      dummy.updateMatrix();
+      teeth.setMatrixAt(i, dummy.matrix);
+    }
+  }
+  group.add(teeth);
+
+  // saliva shimmer + drifting flavour motes
+  group.add(makeMotes(800, (i,p)=>{
+    const t = rr(0.02, 0.62);
+    const r = radius(t)*rr(0.1,0.9);
+    path.onWall(t, rnd()*TAU, r, r, p);
+  }, 0xffd2e0, 1.6, 0.40));
+
+  // ── the throat's ribbed rings ──
+  const ringMat = lampMaterial({ color:0x3a0a18, tipColor:0xff9aa8, emissive:0xff3a5a, glow:0.35, rim:1.6, lamp:90, wobble:1.2 });
+  for(let i=0;i<16;i++){
+    const t = lerp(0.60, 0.94, i/15);
+    const r = radius(t);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r*0.98, r*0.10, 8, 40), ringMat);
+    ring.position.copy(path.pos(t, new THREE.Vector3()));
+    ring.lookAt(path.pos(Math.min(1,t+0.01), new THREE.Vector3()));
+    group.add(ring);
+  }
+
+  tickers.push((dt, time, camT)=>{
+    papMat.uniforms.uExcite.value = 0.20 + 0.35*smooth(0.10,0.36,camT)*(1-smooth(0.5,0.62,camT))*(0.5+0.5*Math.sin(time*1.6));
+    ringMat.uniforms.uExcite.value = 0.25*Math.max(0, Math.sin(time*2.2 - camT*6.0));
+  });
+
+  return registerRoute('mouth', {
+    name:'The mouth',
+    label:'THE GREAT CAVERN',
+    path, radius, group, tickers,
+    tint: ROUTE_TINT.mouth,
+    flash:'rgba(255,170,200,',
+    speed: (t) => 0.95*(1 - 0.42*smooth(0.08,0.20,t)*(1-smooth(0.30,0.40,t)))
+                 * (1 + 0.7*smooth(0.42,0.56,t)*(1-smooth(0.66,0.76,t)))
+                 * (1 - 0.45*smooth(0.84,0.96,t)),
+    beats:[
+      { p:0.06, kicker:'The teeth', line:'Enamel — the hardest thing your body makes. Harder than steel, and it has to last a lifetime.' },
+      { p:0.22, kicker:'The tongue', line:'Ten thousand taste buds cover these hills. Every two weeks, you grow a whole new set.' },
+      { p:0.46, kicker:'The back of the mouth', line:'Your tongue is eight muscles woven together — the only muscle in you anchored at just one end.' },
+      { p:0.66, kicker:'Down the throat', line:'This tunnel closes and opens 2,000 times a day. You almost never notice it happen.' },
+      { p:0.90, kicker:'Beneath the brain', line:'Above you now: 86 billion neurons, floating in warm water, thinking.' }
+    ]
+  });
+}
+
+/* ══════════════ 10 · THE GRAND FINALE — THE LIVING CORTEX ═════════════════ */
+
+function buildBrain(){
+  const group = new THREE.Group();
+  group.position.copy(BRAIN_CENTER);
+  deepWorld.add(group);
+
+  const RX = 84, RY = 70, RZ = 104;
+  const NODES = 2600;
+
+  /* ── where cortex exists ── */
+  function inCortex(x,y,z){
+    const fold = 0.085*fbm3(x*0.030, y*0.030, z*0.030, 3);
+    const f = Math.hypot(x/RX, y/RY, z/RZ) + fold;
+    if(f < 1.0 && f > 0.60){
+      if(Math.abs(x) < 5.5 && y > -12) return false;      // the great fissure
+      return true;
+    }
+    // cerebellum, tucked underneath and behind
+    const cx = x/50, cy = (y+52)/25, cz = (z+66)/34;
+    const cf = Math.hypot(cx,cy,cz) + 0.10*fbm3(x*0.06, y*0.06, z*0.06, 2);
+    if(cf < 1.0 && cf > 0.45) return true;
+    // brain stem
+    const sr = Math.hypot(x, z+8);
+    if(y < -34 && y > -196 && sr < 15 + (y+196)*0.06) return true;
+    return false;
+  }
+
+  const px = [], py = [], pz = [];
+  let guard = 0;
+  while(px.length < NODES && guard < NODES*90){
+    guard++;
+    const x = rr(-RX-4, RX+4), y = rr(-200, RY+4), z = rr(-RZ-4, RZ+4);
+    if(inCortex(x,y,z)){ px.push(x); py.push(y); pz.push(z); }
+  }
+  const N = px.length;
+
+  /* ── neurons ── */
+  const nodeGeo = new THREE.IcosahedronGeometry(1, 0);
+  const nodeMat = new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    uniforms:{
+      uTime, uFade:{value:1},
+      uWaveO:{value:new THREE.Vector3()}, uWaveR:{value:-999}, uBoost:{value:0}
+    },
+    vertexShader:`
+      attribute float aPhase; attribute float aGold;
+      varying vec3 vC; varying float vI;
+      uniform float uTime, uWaveR, uBoost;
+      uniform vec3 uWaveO;
+      void main(){
+        vec3 lp = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+        float d = distance(lp, uWaveO);
+        float wave = exp(-pow((d - uWaveR)*0.055, 2.0));
+        float s = 0.5 + 0.5*sin(uTime*2.6 + aPhase*11.0);
+        float flick = pow(s, 5.0);
+        vI = 0.035 + 0.30*flick + wave*0.75 + uBoost*0.6;
+        vC = mix(vec3(0.22,0.55,1.0), vec3(1.0,0.72,0.28), aGold);
+        vec4 wp = modelMatrix*instanceMatrix*vec4(position*(1.0 + wave*0.8), 1.0);
+        gl_Position = projectionMatrix*viewMatrix*wp;
+      }`,
+    fragmentShader:`
+      varying vec3 vC; varying float vI; uniform float uFade;
+      void main(){ gl_FragColor = vec4(vC*vI*uFade, uFade); }`
+  });
+  const nodes = new THREE.InstancedMesh(nodeGeo, nodeMat, N);
+  {
+    const dummy = new THREE.Object3D();
+    const aPhase = new Float32Array(N), aGold = new Float32Array(N);
+    for(let i=0;i<N;i++){
+      dummy.position.set(px[i], py[i], pz[i]);
+      const s = rr(0.35, 1.15);
+      dummy.scale.set(s,s,s);
+      dummy.rotation.set(rnd()*TAU, rnd()*TAU, 0);
+      dummy.updateMatrix();
+      nodes.setMatrixAt(i, dummy.matrix);
+      aPhase[i] = rnd()*TAU;
+      // gold "districts" — regions that light up warm, like city centres
+      aGold[i] = clamp(0.5 + 1.5*fbm3(px[i]*0.012, py[i]*0.012, pz[i]*0.012, 2), 0, 1);
+    }
+    nodeGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(aPhase,1));
+    nodeGeo.setAttribute('aGold',  new THREE.InstancedBufferAttribute(aGold,1));
+    nodes.computeBoundingSphere();
+  }
+  group.add(nodes);
+
+  /* ── pathways: nearest-neighbour wiring, via a spatial hash ── */
+  const CELL = 26;
+  const hash = new Map();
+  const key = (i,j,k)=> i+','+j+','+k;
+  for(let i=0;i<N;i++){
+    const k = key(Math.floor(px[i]/CELL), Math.floor(py[i]/CELL), Math.floor(pz[i]/CELL));
+    if(!hash.has(k)) hash.set(k, []);
+    hash.get(k).push(i);
+  }
+  const edges = [];
+  const seen = new Set();
+  for(let i=0;i<N;i++){
+    const ci = Math.floor(px[i]/CELL), cj = Math.floor(py[i]/CELL), ck = Math.floor(pz[i]/CELL);
+    let best = [];
+    for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++) for(let c=-1;c<=1;c++){
+      const bucket = hash.get(key(ci+a, cj+b, ck+c));
+      if(!bucket) continue;
+      for(const j of bucket){
+        if(j === i) continue;
+        const d = Math.hypot(px[i]-px[j], py[i]-py[j], pz[i]-pz[j]);
+        if(d < CELL) best.push([d, j]);
+      }
+    }
+    best.sort((a,b)=>a[0]-b[0]);
+    const take = Math.min(best.length, 2 + ((rnd()*2)|0));
+    for(let n=0;n<take;n++){
+      const j = best[n][1];
+      const kk = i<j ? i+'_'+j : j+'_'+i;
+      if(seen.has(kk)) continue;
+      seen.add(kk);
+      edges.push([i,j]);
+    }
+  }
+
+  const E = edges.length;
+  {
+    const lp = new Float32Array(E*6), lc = new Float32Array(E*6);
+    const cBlue = new THREE.Color(0x2f7dff), cGold = new THREE.Color(0xffb54a);
+    const tmp = new THREE.Color();
+    for(let e=0;e<E;e++){
+      const [i,j] = edges[e];
+      lp[e*6]=px[i]; lp[e*6+1]=py[i]; lp[e*6+2]=pz[i];
+      lp[e*6+3]=px[j]; lp[e*6+4]=py[j]; lp[e*6+5]=pz[j];
+      const g = clamp(0.5 + 1.5*fbm3(px[i]*0.012, py[i]*0.012, pz[i]*0.012, 2), 0, 1);
+      tmp.copy(cBlue).lerp(cGold, g);
+      lc[e*6]=tmp.r; lc[e*6+1]=tmp.g; lc[e*6+2]=tmp.b;
+      lc[e*6+3]=tmp.r; lc[e*6+4]=tmp.g; lc[e*6+5]=tmp.b;
+    }
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.BufferAttribute(lp,3));
+    lg.setAttribute('aColor',   new THREE.BufferAttribute(lc,3));
+    const lm = new THREE.ShaderMaterial({
+      transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+      uniforms:{ uTime, uFade:{value:1}, uWaveO:{value:nodeMat.uniforms.uWaveO.value}, uWaveR:nodeMat.uniforms.uWaveR },
+      vertexShader:`
+        attribute vec3 aColor; varying vec3 vC; varying float vI;
+        uniform float uTime, uWaveR; uniform vec3 uWaveO;
+        void main(){
+          vC = aColor;
+          float d = distance(position, uWaveO);
+          float wave = exp(-pow((d-uWaveR)*0.05, 2.0));
+          vI = 0.038 + wave*0.45;
+          gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);
+        }`,
+      fragmentShader:`
+        varying vec3 vC; varying float vI; uniform float uFade;
+        void main(){ gl_FragColor = vec4(vC*vI*uFade, vI*uFade); }`
+    });
+    group.add(new THREE.LineSegments(lg, lm));
+  }
+
+  /* ── impulses: bright particles racing along the wiring ── */
+  const SPARKS = 46000;
+  {
+    const pos = new Float32Array(SPARKS*3);
+    const aA = new Float32Array(SPARKS*3), aB = new Float32Array(SPARKS*3);
+    const aPhase = new Float32Array(SPARKS), aSpeed = new Float32Array(SPARKS),
+          aGold = new Float32Array(SPARKS),  aSize = new Float32Array(SPARKS);
+    for(let s=0;s<SPARKS;s++){
+      const e = (rnd()*E)|0;
+      let [i,j] = edges[e];
+      if(rnd() < 0.5){ const t=i; i=j; j=t; }
+      aA[s*3]=px[i]; aA[s*3+1]=py[i]; aA[s*3+2]=pz[i];
+      aB[s*3]=px[j]; aB[s*3+1]=py[j]; aB[s*3+2]=pz[j];
+      pos[s*3]=px[i]; pos[s*3+1]=py[i]; pos[s*3+2]=pz[i];
+      aPhase[s]=rnd();
+      aSpeed[s]=rr(0.35,1.5);
+      aGold[s]=clamp(0.5 + 1.5*fbm3(px[i]*0.012, py[i]*0.012, pz[i]*0.012, 2), 0, 1);
+      aSize[s]=rr(0.6,2.6);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos,3));
+    g.setAttribute('aA', new THREE.BufferAttribute(aA,3));
+    g.setAttribute('aB', new THREE.BufferAttribute(aB,3));
+    g.setAttribute('aPhase', new THREE.BufferAttribute(aPhase,1));
+    g.setAttribute('aSpeed', new THREE.BufferAttribute(aSpeed,1));
+    g.setAttribute('aGold',  new THREE.BufferAttribute(aGold,1));
+    g.setAttribute('aSize',  new THREE.BufferAttribute(aSize,1));
+    const m = new THREE.ShaderMaterial({
+      transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+      uniforms:{ uTime, uFade:{value:1}, uScale:{value:innerHeight}, uRush:{value:1} },
+      vertexShader:`
+        attribute vec3 aA; attribute vec3 aB;
+        attribute float aPhase, aSpeed, aGold, aSize;
+        varying vec3 vC; varying float vI;
+        uniform float uTime, uScale, uRush;
+        void main(){
+          float t = fract(aPhase + uTime*aSpeed*0.22*uRush);
+          vec3 p = mix(aA, aB, t);
+          vec4 mv = modelViewMatrix*vec4(p,1.0);
+          gl_Position = projectionMatrix*mv;
+          float head = smoothstep(0.0,0.10,t)*(1.0-smoothstep(0.55,1.0,t));
+          gl_PointSize = clamp(aSize*uScale*0.34/max(1.0,-mv.z)*(0.5+1.1*head), 0.0, 5.0);
+          vI = 0.075 + 0.62*head;
+          vC = mix(vec3(0.40,0.78,1.0), vec3(1.0,0.82,0.38), aGold);
+        }`,
+      fragmentShader:`
+        varying vec3 vC; varying float vI; uniform float uFade;
+        void main(){
+          float d = length(gl_PointCoord-0.5);
+          float a = smoothstep(0.5,0.0,d); a*=a;
+          gl_FragColor = vec4(vC*a*vI*0.80*uFade, a*vI*uFade);
+        }`
+    });
+    const sparks = new THREE.Points(g, m);
+    sparks.geometry.computeBoundingSphere();
+    group.add(sparks);
+    group.userData.sparkMat = m;
+  }
+
+  /* ── atmosphere: an ionised haze, and far-away thought-cities ── */
+  const haze = new THREE.Mesh(
+    new THREE.SphereGeometry(190, 32, 24),
+    new THREE.ShaderMaterial({
+      transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.BackSide,
+      uniforms:{ uTime, uFade:{value:1} },
+      vertexShader:`varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+      fragmentShader:`
+        varying vec3 vP; uniform float uTime, uFade;
+        ${GLSL_NOISE}
+        void main(){
+          vec3 d = normalize(vP);
+          float n = bjFbm(d*2.4 + vec3(0.0, uTime*0.02, 0.0))*0.5+0.5;
+          float a = pow(n, 3.4)*0.075;
+          vec3 c = mix(vec3(0.10,0.24,0.62), vec3(0.55,0.36,0.10), pow(n,2.0));
+          gl_FragColor = vec4(c*a*1.2*uFade, a*uFade);
+        }`
+    })
+  );
+  group.add(haze);
+
+  const stars = makeMotes(2600, (i,p)=>{
+    const th = rnd()*TAU, ph = Math.acos(rr(-1,1)), r = rr(320, 1500);
+    p.set(Math.sin(ph)*Math.cos(th)*r, Math.cos(ph)*r*0.6, Math.sin(ph)*Math.sin(th)*r);
+  }, 0x9fd0ff, 1.4, 0.55);
+  group.add(stars);
+
+  /* thought-waves sweeping across the cortex */
+  let waveR = -999, waveTimer = 1.2;
+  const waveO = nodeMat.uniforms.uWaveO.value;
+
+  return {
+    group,
+    fades: collectFades(group),
+    update(dt, time){
+      waveTimer -= dt;
+      if(waveTimer <= 0){
+        waveTimer = rr(2.0, 4.2);
+        waveR = 0;
+        const i = (rnd()*N)|0;
+        waveO.set(px[i], py[i], pz[i]);
+      }
+      if(waveR >= 0){
+        waveR += dt*220;
+        if(waveR > 620) waveR = -999;
+      }
+      nodeMat.uniforms.uWaveR.value = waveR;
+    },
+    setBoost(v){ nodeMat.uniforms.uBoost.value = v; }
+  };
+}
+
+/* ═════════════════════════ 11 · BUILD EVERYTHING ══════════════════════════ */
+
+const loadNote = document.getElementById('loadNote');
+let brain = null;
+
+function buildDeepWorld(){
+  buildEarRoute();
+  buildNoseRoute();
+  buildMouthRoute();
+  brain = buildBrain();
+}
+
+/* ═══════════════════════ 12 · THE CAMERA DIRECTOR ═════════════════════════ */
+
+const flashEl   = document.getElementById('flash');
+const captionEl = document.getElementById('caption');
+const capKicker = document.getElementById('capKicker');
+const capLine   = document.getElementById('capLine');
+const factEl    = document.getElementById('fact');
+const factBig   = document.getElementById('factBig');
+const factSub   = document.getElementById('factSub');
+const gaugeEl   = document.getElementById('gauge');
+const gaugeFill = document.getElementById('gaugeFill');
+const gaugeVal  = document.getElementById('gaugeVal');
+const gaugeName = document.getElementById('gaugeName');
+const routesEl  = document.getElementById('routes');
+const zoomBtn   = document.getElementById('zoomOut');
+const hintEl    = document.getElementById('gateHint');
+
+const S = {
+  mode: 'intro',       // intro · idle · dive · travel · finale · rise · surface
+  route: null,
+  t: 0,
+  timer: 0,
+  phase: 0,
+  fov: 46,
+  targetFov: 46,
+  roll: 0,
+  shake: 0,
+  beatIdx: 0,
+  captionUntil: 0,
+  camA: new THREE.Vector3(),
+  camB: new THREE.Vector3(),
+  lookA: new THREE.Vector3(),
+  lookB: new THREE.Vector3(),
+  gate: null,
+  mouse: new THREE.Vector2(),
+  mouseS: new THREE.Vector2(),
+  finaleAngle: 0,
+  finaleRadius: 300,
+  flash: 0,
+  flashColor: 'rgba(180,220,255,'
+};
+
+const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3();
+const tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion(), tmpM = new THREE.Matrix4();
+const tmpUp = new THREE.Vector3();
+const WORLD_UP = new THREE.Vector3(0,1,0);
+let clockTime = 0;
+
+function setCaption(kicker, line, dur=5.2){
+  capKicker.textContent = kicker;
+  capLine.textContent = line;
+  captionEl.classList.add('on');
+  S.captionUntil = clockTime + dur;
+}
+function hideCaption(){ captionEl.classList.remove('on'); S.captionUntil = 0; }
+
+function setExteriorMode(on){
+  bodyGroup.visible = on;
+  worldShell.visible = on;
+  deepWorld.visible = !on;
+  routesEl.classList.toggle('hide', !on);
+  hintEl.classList.toggle('on', on);
+  zoomBtn.classList.toggle('on', !on);
+  gaugeEl.classList.toggle('on', !on);
+  camera.near = on ? 0.02 : 0.6;
+  camera.far  = on ? 4000 : 6000;
+  camera.updateProjectionMatrix();
+  bloom.strength  = on ? 0.62 : 0.70;
+  bloom.threshold = on ? 0.90 : 0.62;
+  bloom.radius    = on ? 0.25 : 0.55;
+  renderer.toneMappingExposure = on ? 1.05 : 0.98;
+}
+
+function beginDive(routeId, gate){
+  if(S.mode !== 'idle') return;
+  const route = routes[routeId];
+  if(!route) return;
+  S.route = route;
+  S.gate = gate || gates.find(g=>g.route===routeId);
+  S.mode = 'dive';
+  S.timer = 0;
+  S.beatIdx = 0;
+  S.flashColor = route.flash;
+  controls.enabled = false;
+  controls.autoRotate = false;
+  hideCaption();
+  factEl.classList.remove('on');
+  gaugeName.textContent = route.label;
+
+  S.camA.copy(camera.position);
+  camera.getWorldDirection(tmpA);
+  S.lookA.copy(camera.position).add(tmpA);
+
+  // the body drifts and turns, so aim at where the gateway actually is right now
+  const g = S.gate;
+  const gw = g.group.getWorldPosition(new THREE.Vector3());
+  const gd = g.dir.clone().applyEuler(bodyGroup.rotation).normalize();
+  S.camB.copy(gw).addScaledVector(gd, g.size*1.15);
+  S.lookB.copy(gw).addScaledVector(gd, -0.4);
+  S.targetFov = 78;
+}
+
+function enterInterior(){
+  const route = S.route;
+  setExteriorMode(false);
+  for(const r of Object.values(routes)) r.group.visible = (r === route);
+  S.t = 0;
+  S.mode = 'travel';
+  S.timer = 0;
+  S.fov = 82; S.targetFov = 62;
+  // drop the camera onto the head of the path
+  route.path.pos(0, camera.position);
+  route.path.pos(0.04, tmpB);
+  camera.lookAt(tmpB);
+  for(const u of route.fades) u.value = 1;
+  for(const u of brain.fades) u.value = 1;
+}
+
+function leaveInterior(){
+  setExteriorMode(true);
+  for(const r of Object.values(routes)) r.group.visible = false;
+  controls.enabled = false;
+  controls.autoRotate = false;
+  S.targetFov = 46;
+  const g = S.gate || gates[0];
+  camera.position.copy(g.pos).addScaledVector(g.dir, 0.22).add(V(0, 0.05, 0));
+  controls.target.set(0, 1.30, 0);
+  controls.update();
+  // ease back out to a full-body view
+  S.mode = 'surface';
+  S.timer = 0;
+  S.camA.copy(camera.position);
+  S.camB.set(g.dir.x*1.35 + 0.35, 1.34, Math.abs(g.dir.z)*1.1 + 1.85);
+  hideCaption();
+  factEl.classList.remove('on');
+}
+
+function beginReturn(){
+  if(S.mode === 'travel' || S.mode === 'finale'){
+    factEl.classList.remove('on');
+    hideCaption();
+    if(S.mode === 'finale'){
+      S.mode = 'rise';
+      S.phase = 0;
+      S.timer = 0;
+      S.camA.copy(camera.position);
+      camera.getWorldDirection(tmpA);
+      S.lookA.copy(camera.position).add(tmpA);
+    } else {
+      S.mode = 'rise';
+      S.phase = 1;
+      S.timer = 0;
+    }
+    brain.setBoost(0);
+  } else if(S.mode === 'rise'){
+    // impatient traveller: cut straight home
+    S.flash = 1;
+    leaveInterior();
+  }
+}
+
+/* ── facts for the cortex ── */
+const FACTS = [
+  { big:'Right now, your brain is sending <b>200 miles of signals every second</b>.',
+    sub:'Every one of those tiny lights is a message — a smell, a sound, a memory of breakfast — travelling faster than a race car.' },
+  { big:'You have <b>86 billion neurons</b> up here.',
+    sub:'That is about as many brain cells as there are stars in the whole Milky Way galaxy. And they are all yours.' },
+  { big:'Your brain runs on about <b>20 watts</b> — a dim light bulb.',
+    sub:'It never switches off. Right now, while you are reading this, it is doing more work than any computer ever built.' },
+  { big:'A single neuron can talk to <b>10,000 others</b>.',
+    sub:'That is why the whole thing looks like a city at night: every window is a conversation happening at once.' },
+  { big:'Before you were born, you grew <b>250,000 neurons a minute</b>.',
+    sub:'Your brain built itself, from nothing, in nine months. It is still rewiring today — a little bit every time you learn something.' },
+  { big:'Your brain floats in water.',
+    sub:'It is so soft that it needs a bath to survive its own weight — a fifth of a litre of crystal-clear fluid holding it up.' }
+];
+let factIdx = 0;
+function showFact(i){
+  const f = FACTS[((i % FACTS.length) + FACTS.length) % FACTS.length];
+  factBig.innerHTML = f.big;
+  factSub.textContent = f.sub;
+  factEl.classList.add('on');
+}
+
+/* ── per-frame direction ── */
+function updateDirector(dt){
+  const R = S.route;
+
+  // pointer parallax, smoothed
+  S.mouseS.lerp(S.mouse, 1 - Math.exp(-dt*3.2));
+
+  switch(S.mode){
+
+    case 'intro': {
+      S.timer += dt;
+      const k = clamp(S.timer/7.5, 0, 1);
+      const e = easeInOut(k);
+      const dist = lerp(4.35, 2.35, e);
+      const ang  = lerp(-0.95, -0.30, e);
+      const hgt  = lerp(0.72, 1.30, e);
+      camera.position.set(Math.sin(ang)*dist, hgt, Math.cos(ang)*dist);
+      controls.target.set(0, lerp(0.90, 1.32, e), 0);
+      camera.lookAt(controls.target);
+      S.targetFov = lerp(52, 44, e);
+      if(k >= 1){
+        S.mode = 'idle';
+        controls.enabled = true;
+        controls.autoRotate = true;
+        controls.update();
+        hintEl.classList.add('on');
+        routesEl.classList.remove('hide');
+        setCaption('The living monument', 'Three ways in. The ear, the nose, the mouth. Choose one.', 6.5);
+      }
+      break;
+    }
+
+    case 'surface': {
+      S.timer += dt;
+      const k = clamp(S.timer/2.6, 0, 1);
+      const e = easeOutCubic(k);
+      camera.position.lerpVectors(S.camA, S.camB, e);
+      controls.target.set(0, lerp(1.30, 1.24, e), 0);
+      camera.lookAt(controls.target);
+      S.targetFov = 46;
+      if(k >= 1){
+        S.mode = 'idle';
+        controls.enabled = true;
+        controls.autoRotate = true;
+        controls.update();
+      }
+      break;
+    }
+
+    case 'idle': {
+      controls.update();
+      break;
+    }
+
+    case 'dive': {
+      S.timer += dt;
+      const DUR = 1.85;
+      const k = clamp(S.timer/DUR, 0, 1);
+      const e = easeInCubic(k*0.86 + 0.14*k*k);
+      camera.position.lerpVectors(S.camA, S.camB, easeInOut(k));
+      tmpC.lerpVectors(S.lookA, S.lookB, easeOutCubic(clamp(k*1.35,0,1)));
+      camera.lookAt(tmpC);
+      S.targetFov = lerp(46, 86, e);
+      S.flash = Math.pow(k, 2.4);
+      // the gateway blooms as we fall into it
+      if(S.gate) S.gate.mat.uniforms.uHover.value = 1 + k*5;
+      if(k >= 1){
+        enterInterior();
+        S.flash = 1;
+      }
+      break;
+    }
+
+    case 'travel': {
+      const path = R.path;
+      const base = 0.052;                       // fraction of the path per second
+      const spd  = base * R.speed(S.t);
+      S.t = clamp(S.t + spd*dt, 0, 1);
+
+      // ── position: ride the spline, drifting off-centre for speed ──
+      const r = R.radius(S.t);
+      path.pos(S.t, tmpA);
+      const nrm = path.normal(S.t), bnr = path.binormal(S.t);
+      const w1 = Math.sin(clockTime*0.55 + S.t*11.0)*0.20 + Math.sin(clockTime*0.23)*0.10;
+      const w2 = Math.cos(clockTime*0.44 + S.t*8.0)*0.18 + Math.cos(clockTime*0.19)*0.08;
+      tmpA.addScaledVector(nrm, w1*r).addScaledVector(bnr, w2*r);
+      camera.position.lerp(tmpA, 1 - Math.exp(-dt*10));
+
+      // ── orientation: look ahead, bank into the turns ──
+      const ahead = Math.min(1, S.t + 0.030);
+      path.pos(ahead, tmpB);
+      tmpB.addScaledVector(nrm, (w1*0.4 + S.mouseS.x*0.32)*r)
+          .addScaledVector(bnr, (w2*0.4 - S.mouseS.y*0.28)*r);
+
+      const t0 = path.tangent(S.t), t1 = path.tangent(Math.min(1, S.t+0.02));
+      tmpC.crossVectors(t0, t1);
+      const bank = clamp(tmpC.dot(WORLD_UP)*26, -0.7, 0.7);
+      S.roll = lerp(S.roll, bank + Math.sin(clockTime*0.37)*0.05, 1 - Math.exp(-dt*2.4));
+      tmpQ.setFromAxisAngle(t0, S.roll);
+      tmpUp.copy(WORLD_UP).applyQuaternion(tmpQ);
+
+      tmpM.lookAt(camera.position, tmpB, tmpUp);
+      tmpQ2.setFromRotationMatrix(tmpM);
+      camera.quaternion.slerp(tmpQ2, 1 - Math.exp(-dt*5.0));
+
+      // hand-held tremor, stronger the faster we go
+      const shakeAmt = 0.0016 * (0.4 + R.speed(S.t));
+      camera.rotateX(Math.sin(clockTime*11.3)*shakeAmt);
+      camera.rotateY(Math.cos(clockTime*9.1)*shakeAmt);
+
+      S.targetFov = lerp(48, 74, clamp(R.speed(S.t)-0.35, 0, 1));
+
+      // ── beats ──
+      while(S.beatIdx < R.beats.length && S.t >= R.beats[S.beatIdx].p){
+        const b = R.beats[S.beatIdx++];
+        setCaption(b.kicker, b.line, 5.6);
+      }
+
+      // ── the last stretch: tissue dissolves, the cortex shows through ──
+      const dissolve = smooth(0.90, 1.0, S.t);
+      for(const u of R.fades) u.value = 1 - dissolve*0.96;
+
+      gaugeFill.style.width = (S.t*100).toFixed(1)+'%';
+      gaugeVal.textContent  = Math.round(S.t*100)+'%';
+
+      if(S.t >= 1){
+        S.mode = 'finale';
+        S.timer = 0;
+        S.phase = 0;
+        camera.getWorldDirection(tmpA);
+        S.camA.copy(camera.position);
+        S.lookA.copy(camera.position).add(tmpA);
+        S.finaleRadius = camera.position.distanceTo(BRAIN_CENTER);
+        S.finaleAngle = Math.atan2(camera.position.z - BRAIN_CENTER.z, camera.position.x - BRAIN_CENTER.x);
+      }
+      break;
+    }
+
+    case 'finale': {
+      S.timer += dt;
+      for(const u of R.fades) u.value = Math.max(0, (1-0.96) - S.timer*0.2);
+      gaugeFill.style.width = '100%';
+      gaugeVal.textContent = 'cortex';
+
+      // a slow, weightless orbit that first pulls back to reveal the whole city
+      const k = clamp(S.timer/9.0, 0, 1);
+      const e = easeOutExpo(k);
+      const rad = lerp(S.finaleRadius, 236 + Math.sin(S.timer*0.16)*38, e);
+      S.finaleAngle += dt*0.075;
+      const hgt = lerp(camera.position.y - BRAIN_CENTER.y, 40 + Math.sin(S.timer*0.11)*34, e);
+      tmpA.set(
+        BRAIN_CENTER.x + Math.cos(S.finaleAngle)*rad,
+        BRAIN_CENTER.y + hgt,
+        BRAIN_CENTER.z + Math.sin(S.finaleAngle)*rad
+      );
+      camera.position.lerp(tmpA, 1 - Math.exp(-dt*(0.7 + 1.6*k)));
+
+      tmpB.copy(BRAIN_CENTER);
+      tmpB.x += S.mouseS.x*70; tmpB.y += -S.mouseS.y*50 + 6;
+      tmpM.lookAt(camera.position, tmpB, WORLD_UP);
+      tmpQ2.setFromRotationMatrix(tmpM);
+      camera.quaternion.slerp(tmpQ2, 1 - Math.exp(-dt*1.8));
+      S.targetFov = lerp(70, 50, e);
+
+      brain.setBoost(Math.max(0, 0.9 - S.timer*0.5));
+      if(S.phase === 0 && S.timer > 1.4){
+        S.phase = 1;
+        setCaption('The living cortex', 'You made it. Everything you have ever thought happened somewhere in this light.', 6.0);
+      }
+      if(S.phase === 1 && S.timer > 6.2){
+        S.phase = 2;
+        hideCaption();
+        showFact(factIdx);
+      }
+      break;
+    }
+
+    case 'rise': {
+      S.timer += dt;
+      if(S.phase === 0){
+        // fall back out of the cortex toward the tunnel's end
+        const k = clamp(S.timer/1.8, 0, 1);
+        const e = easeInOut(k);
+        R.path.pos(1, tmpA);
+        camera.position.lerpVectors(S.camA, tmpA, e);
+        R.path.pos(0.96, tmpB);
+        tmpC.lerpVectors(S.lookA, tmpB, e);
+        camera.lookAt(tmpC);
+        S.targetFov = lerp(50, 78, e);
+        for(const u of R.fades) u.value = e*0.9;
+        if(k >= 1){ S.phase = 1; S.timer = 0; S.t = 1; }
+      } else {
+        // …and rush the whole way back out, three times as fast
+        const spd = 0.052 * R.speed(S.t) * 3.1;
+        S.t = clamp(S.t - spd*dt, 0, 1);
+        for(const u of R.fades) u.value = Math.min(1, 0.9 + (1-S.t)*0.4);
+
+        const r = R.radius(S.t);
+        R.path.pos(S.t, tmpA);
+        const nrm = R.path.normal(S.t), bnr = R.path.binormal(S.t);
+        tmpA.addScaledVector(nrm, Math.sin(clockTime*0.7 + S.t*9)*0.16*r);
+        camera.position.lerp(tmpA, 1 - Math.exp(-dt*12));
+        R.path.pos(Math.max(0, S.t - 0.035), tmpB);
+        tmpM.lookAt(camera.position, tmpB, WORLD_UP);
+        tmpQ2.setFromRotationMatrix(tmpM);
+        camera.quaternion.slerp(tmpQ2, 1 - Math.exp(-dt*6));
+        S.targetFov = 84;
+        S.flash = Math.max(S.flash, smooth(0.06, 0.0, S.t));
+        gaugeFill.style.width = (S.t*100).toFixed(1)+'%';
+        gaugeVal.textContent  = Math.round(S.t*100)+'%';
+        if(S.t <= 0){
+          S.flash = 1;
+          leaveInterior();
+        }
+      }
+      break;
+    }
+  }
+
+  // fov + flash easing, shared by every mode
+  S.fov = lerp(S.fov, S.targetFov, 1 - Math.exp(-dt*3.0));
+  if(Math.abs(camera.fov - S.fov) > 0.01){
+    camera.fov = S.fov;
+    camera.updateProjectionMatrix();
+  }
+  S.flash = Math.max(0, S.flash - dt*1.9);
+  flashEl.style.opacity = (S.flash*0.96).toFixed(3);
+  flashEl.style.background =
+    `radial-gradient(60% 60% at 50% 50%, rgba(255,255,255,${(0.55+0.45*S.flash).toFixed(2)}), ${S.flashColor}${(0.8*S.flash).toFixed(2)}) 45%, rgba(4,8,16,0) 100%)`;
+
+  if(S.captionUntil && clockTime > S.captionUntil) hideCaption();
+}
+
+/* ═══════════════════════════ 13 · INTERACTION ═════════════════════════════ */
+
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+let hovered = null;
+let pointerDown = null;
+
+function pickGate(ev){
+  ndc.x = (ev.clientX/innerWidth)*2 - 1;
+  ndc.y = -(ev.clientY/innerHeight)*2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(gates.filter(g=>g.facing > 0.12).map(g=>g.hit), false);
+  if(!hits.length) return null;
+  return gates.find(g => g.hit === hits[0].object) || null;
+}
+
+renderer.domElement.addEventListener('pointermove', (ev)=>{
+  S.mouse.set((ev.clientX/innerWidth)*2-1, (ev.clientY/innerHeight)*2-1);
+  if(S.mode !== 'idle'){ hovered = null; return; }
+  const g = pickGate(ev);
+  hovered = g;
+  document.body.style.cursor = g ? 'pointer' : 'default';
+});
+renderer.domElement.addEventListener('pointerdown', (ev)=>{
+  pointerDown = { x:ev.clientX, y:ev.clientY, t:performance.now() };
+});
+renderer.domElement.addEventListener('pointerup', (ev)=>{
+  if(!pointerDown) return;
+  const moved = Math.hypot(ev.clientX-pointerDown.x, ev.clientY-pointerDown.y);
+  const quick = performance.now() - pointerDown.t < 700;
+  pointerDown = null;
+  if(moved > 9 || !quick) return;
+  if(S.mode !== 'idle') return;
+  const g = pickGate(ev);
+  if(g) beginDive(g.route, g);
+});
+
+for(const btn of routesEl.querySelectorAll('button')){
+  btn.addEventListener('click', ()=>{
+    const id = btn.dataset.route;
+    beginDive(id, gates.find(g=>g.route===id));
+  });
+}
+zoomBtn.addEventListener('click', beginReturn);
+document.getElementById('factOut').addEventListener('click', beginReturn);
+document.getElementById('factNext').addEventListener('click', ()=>{ factIdx++; showFact(factIdx); });
+
+addEventListener('keydown', (e)=>{
+  if(e.key === 'Escape') beginReturn();
+  if(e.key === '1') beginDive('ear',   gates.find(g=>g.route==='ear'));
+  if(e.key === '2') beginDive('nose',  gates.find(g=>g.route==='nose'));
+  if(e.key === '3') beginDive('mouth', gates.find(g=>g.route==='mouth'));
+});
+
+addEventListener('resize', ()=>{
+  const w = innerWidth, h = innerHeight;
+  camera.aspect = w/h;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.setSize(w,h);
+  composer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  composer.setSize(w,h);
+  bloom.setSize(w,h);
+  scene.traverse(o=>{
+    const m = o.material;
+    if(m && m.uniforms && m.uniforms.uScale) m.uniforms.uScale.value = h;
+  });
+});
+
+/* ════════════════════════ 14 · THE FRAME LOOP ═════════════════════════════ */
+
+const heartEnv = (t)=>{
+  const x = (t*1.05) % 1;
+  return Math.exp(-Math.pow((x-0.06)/0.045, 2)) + 0.55*Math.exp(-Math.pow((x-0.20)/0.070, 2));
+};
+
+const clock = new THREE.Clock();
+let fpsAcc = 0, fpsCount = 0, degraded = false;
+const perfEl = document.getElementById('perf');
+
+function frame(){
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, clock.getDelta());
+  clockTime += dt;
+  uTime.value = clockTime;
+  uHeart.value = heartEnv(clockTime);
+  heartLamp.intensity = 0.5 + uHeart.value*1.6;
+
+  updateDirector(dt);
+
+  if(bodyGroup.visible){
+    for(const f of exteriorTickers) f(clockTime);
+    // gateways glow a little brighter when you look right at them, and fade
+    // out gracefully once they turn away from the camera
+    for(const g of gates){
+      const want = (hovered && hovered.route === g.route) ? 1 : 0;
+      const u = g.mat.uniforms.uHover;
+      if(S.mode !== 'dive') u.value = lerp(u.value, want, 1 - Math.exp(-dt*7));
+      g.group.getWorldPosition(tmpA);
+      tmpB.copy(g.dir).applyEuler(bodyGroup.rotation);
+      tmpC.copy(camera.position).sub(tmpA).normalize();
+      g.facing = smooth(0.20, 0.60, tmpB.dot(tmpC));
+      g.mat.uniforms.uFacing.value = g.facing;
+    }
+    bodyGroup.position.y = Math.sin(clockTime*0.42)*0.012;
+    bodyGroup.rotation.y = Math.sin(clockTime*0.13)*0.05;
+  }
+
+  const R = S.route;
+  if(R && R.group.visible){
+    for(const u of R.updaters) u(dt, clockTime);
+    for(const f of R.tickers)  f(dt, clockTime, S.t);
+  }
+  if(brain && deepWorld.visible) brain.update(dt, clockTime);
+
+  composer.render();
+
+  // gentle, one-time quality fallback on slower machines
+  if(!degraded){
+    fpsAcc += dt; fpsCount++;
+    if(fpsAcc > 4.0){
+      const fps = fpsCount/fpsAcc;
+      if(fps < 40){
+        degraded = true;
+        renderer.setPixelRatio(Math.min(1.25, devicePixelRatio || 1));
+        composer.setPixelRatio(Math.min(1.25, devicePixelRatio || 1));
+        bloom.strength *= 0.8;
+        perfEl.textContent = 'performance mode';
+        perfEl.classList.add('on');
+        setTimeout(()=>perfEl.classList.remove('on'), 3200);
+      }
+      fpsAcc = 0; fpsCount = 0;
+    }
+  }
+}
+
+/* ═══════════════════════════ 15 · IGNITION ════════════════════════════════ */
+
+const introEl = document.getElementById('intro');
+const beginBtn = document.getElementById('beginBtn');
+
+setExteriorMode(true);
+routesEl.classList.add('hide');
+hintEl.classList.remove('on');
+beginBtn.disabled = true;
+
+// warm the shader cache before the first frame is ever seen
+renderer.compile(scene, camera);
+frame();
+
+requestAnimationFrame(()=>{
+  loadNote.textContent = 'growing three canyons…';
+  setTimeout(()=>{
+    const t0 = performance.now();
+    buildDeepWorld();
+    // pre-compile every shader down there so the first dive never stutters
+    const wasDeep = deepWorld.visible;
+    deepWorld.visible = true;
+    for(const r of Object.values(routes)) r.group.visible = true;
+    scene.updateMatrixWorld(true);
+    renderer.compile(scene, camera);
+    for(const r of Object.values(routes)) r.group.visible = false;
+    deepWorld.visible = wasDeep;
+    loadNote.textContent = `ready · built in ${(performance.now()-t0)|0} ms`;
+    beginBtn.disabled = false;
+  }, 60);
+});
+
+// a small handle for tinkering from the console
+window.INNERVERSE = { state:S, scene, camera, controls, routes, gates, bodyMesh, innerGlow, get brain(){ return brain; }, dive:beginDive, back:beginReturn };
+
+beginBtn.addEventListener('click', ()=>{
+  introEl.classList.add('gone');
+  S.mode = 'intro';
+  S.timer = 0;
+  controls.enabled = false;
+  controls.autoRotate = false;
+  setTimeout(()=>{ introEl.style.display = 'none'; }, 1200);
+}, { once:true });
+</script>
+</body>
+</html>

@@ -39,12 +39,16 @@ breathing body.
 
 Everything is one HTML file, organised top to bottom:
 
-- **The body** is a single continuous surface. A skeleton of a few hundred metaballs
-  (torso, limbs, head, with negative balls carving the lips and temples) is polygonised
-  once at load with marching cubes, so the figure has one unbroken skin — which is what
-  lets `MeshPhysicalMaterial` transmission read as a body rather than a pile of parts.
-  Breathing, the heartbeat and a living skin tremor are injected into the material's
-  vertex stage via `onBeforeCompile`.
+- **The character** is assembled from ordinary primitives — a lathed torso,
+  tapered cylinders with sphere joints for the limbs, spheres for the skull,
+  jaw, cheeks and button nose, a spherical cap per eyelid, torus arcs for the
+  hair and for the smile. Each eye is a sclera, an iris and a pupil sphere with
+  a tiny glint, aimed slightly inward so the gaze meets yours. Every part is
+  baked into its final place in geometry space rather than positioned by a mesh
+  transform, so one shared material breathes the whole figure from a single
+  vertex shader and everything sharing a material merges into one draw call.
+  The head sits in its own group pivoted at the neck, so it rides the breath
+  and looks slowly around.
 - **Tissue** is a custom shader: simplex-noise displacement plus a shared heartbeat in
   the vertex stage; in the fragment stage a lamp riding on the camera, a wet specular,
   and branching vessels found at the zero-crossings of two drifting noise fields. The

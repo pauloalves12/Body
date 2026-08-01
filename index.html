@@ -238,7 +238,6 @@ import { UnrealBloomPass }   from 'three/addons/postprocessing/UnrealBloomPass.j
 import { OutputPass }        from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment }   from 'three/addons/environments/RoomEnvironment.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
-import { MarchingCubes }       from 'three/addons/objects/MarchingCubes.js';
 
 /* ───────────────────────────── 0 · toolbox ───────────────────────────────── */
 
@@ -367,7 +366,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 pmrem.compileEquirectangularShader();
 const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
 scene.environment = envRT.texture;
-scene.environmentIntensity = 0.72;
+scene.environmentIntensity = 0.60;
 
 /* the infinite dark studio: a gradient shell + a soft floor bloom + dust */
 const worldShell = new THREE.Mesh(
@@ -437,13 +436,11 @@ scene.add(worldShell);
 })();
 
 /* ── stage lighting: dark, cinematic, three coloured rims ── */
-const keyLight  = new THREE.DirectionalLight(0xfff2e6, 2.7);  keyLight.position.set(2.4, 3.2, 2.6);
-const rimCyan   = new THREE.DirectionalLight(0x66d8ff, 3.8);  rimCyan.position.set(-3.0, 1.4, -2.2);
-const rimRose   = new THREE.DirectionalLight(0xff6f9c, 2.5);  rimRose.position.set(2.8, 0.4, -2.6);
+const keyLight  = new THREE.DirectionalLight(0xfff2e6, 2.0);  keyLight.position.set(2.4, 3.2, 2.6);
+const rimCyan   = new THREE.DirectionalLight(0x66d8ff, 2.0);  rimCyan.position.set(-3.0, 1.4, -2.2);
+const rimRose   = new THREE.DirectionalLight(0xff6f9c, 1.3);  rimRose.position.set(2.8, 0.4, -2.6);
 const fillWarm  = new THREE.DirectionalLight(0xffb27a, 0.7);  fillWarm.position.set(0.0, -2.4, 1.6);
-const heartLamp = new THREE.PointLight(0xff5a48, 0.9, 1.4, 2.0);
-heartLamp.position.set(-0.045, 1.20, 0.03);
-scene.add(keyLight, rimCyan, rimRose, fillWarm, heartLamp);
+scene.add(keyLight, rimCyan, rimRose, fillWarm);
 scene.add(new THREE.AmbientLight(0x203048, 0.35));
 
 /* ── post processing ── */
@@ -556,7 +553,13 @@ function blob(sx, sy, sz, x, y, z, w=22, h=14){
   return new THREE.SphereGeometry(1, w, h).scale(sx,sy,sz).translate(x,y,z);
 }
 
-/* ═══════════════════ 4 · THE LIVING MONUMENT (the body) ═══════════════════ */
+/* ═══════════════════ 4 · THE LIVING MONUMENT (the body) ═══════════════════
+   A stylised character assembled from ordinary Three.js primitives — spheres,
+   capsules, tapered cylinders, a lathed torso, torus arcs for hair. Every part
+   is baked into its final place in geometry space rather than positioned by a
+   mesh transform, so one shared material can breathe the whole figure from a
+   single vertex shader, and everything that shares a material merges into one
+   draw call.                                                                 */
 
 const uTime  = { value: 0 };   // global clock, shared by every custom shader
 const uHeart = { value: 0 };   // 0..1 heartbeat envelope, driven on the CPU too
@@ -564,411 +567,309 @@ const uHeart = { value: 0 };   // 0..1 heartbeat envelope, driven on the CPU too
 const bodyGroup = new THREE.Group();
 scene.add(bodyGroup);
 
-const HEAD = { cy:1.648, front:0.088, side:0.108 };
+const character = new THREE.Group();
+bodyGroup.add(character);
 
-/**
- * The figure is a single continuous metaball surface, polygonised once with
- * marching cubes. One skin, no seams — which is what lets the transmissive
- * glass read as a body rather than a pile of parts.
- */
-/**
- * The figure's anatomy, written as metaballs.
- *
- *   ball(x, y, z, r, k)    adds mass; a negative k carves instead
- *   chain(points, radii,k) sweeps a limb along a spline
- *
- * Coordinates are metres, feet on y = 0, +z forward, and the numbers follow
- * ordinary human proportions for a 1.78 m figure: crotch at 0.845, nipples at
- * 1.29, shoulder line at 1.44, chin at 1.55.  Kept as its own function so the
- * silhouette can be measured offline without a browser.
- */
-function bodySkeleton(ball, chain){
-  const TK = 0.78;   // torso slabs stack in two directions, so they need trimming
-  const LK = 0.545;  // limb chains
-  const HK = 0.66;   // small parts: hands, feet, ears
-  const BK = 0.82;   // lone accent masses
-  const S  = [-1, 1];
+const HEAD_PIVOT = 1.500;                  // the head turns about the neck
+const headGroup = new THREE.Group();
+headGroup.position.y = HEAD_PIVOT;
+character.add(headGroup);
 
-  /* ── torso ──
-     Every station is an ellipse drawn as a ring of small balls, not one big
-     one: a big ball spills as far up as it does sideways and smears the
-     silhouette. A ring lets width and depth be set independently, and the
-     numbers below are ordinary human measurements in metres.               */
-  const RR = 0.032;              // radius of a perimeter ball
-  const RE = 0.058;              // …where its surface actually lands
-  const ring = (y, z0, W, D)=>{
-    const a = Math.max(0.006, W - RE), b = Math.max(0.006, D - RE);
-    const per = Math.PI*(3*(a+b) - Math.sqrt((3*a+b)*(a+3*b)));
-    const n = Math.max(8, Math.round(per/(RR*0.75)));
-    for(let i=0;i<n;i++){
-      const t = i/n*Math.PI*2;
-      ball(a*Math.cos(t), y, z0 + b*Math.sin(t), RR, TK);
-    }
-    if(a > RE*1.2 || b > RE*1.2) ball(0, y, z0, Math.min(a,b)*0.9, TK*0.8);
-  };
-  // y, z, halfWidth, halfDepth
-  const prof = [
-    [0.836, -0.006, 0.146, 0.106],
-    [0.890, -0.002, 0.160, 0.116],
-    [0.950,  0.000, 0.152, 0.112],
-    [1.010, -0.004, 0.142, 0.104],
-    [1.070, -0.008, 0.135, 0.097],
-    [1.130, -0.004, 0.138, 0.100],
-    [1.190,  0.002, 0.147, 0.108],
-    [1.250,  0.006, 0.158, 0.110],
-    [1.310,  0.004, 0.169, 0.106],
-    [1.370, -0.002, 0.176, 0.101],
-    [1.420, -0.010, 0.170, 0.085],
-    [1.452, -0.016, 0.128, 0.068]
-  ];
-  const at = (y)=>{
-    if(y <= prof[0][0]) return prof[0].slice(1);
-    for(let i=1;i<prof.length;i++){
-      if(y <= prof[i][0]){
-        const p = prof[i-1], q = prof[i];
-        const u = (y - p[0])/(q[0] - p[0]), k = u*u*(3-2*u);
-        return [p[1]+(q[1]-p[1])*k, p[2]+(q[2]-p[2])*k, p[3]+(q[3]-p[3])*k];
-      }
-    }
-    return prof[prof.length-1].slice(1);
-  };
-  for(let y=0.836; y<=1.4525; y+=0.022){
-    const [z,W,D] = at(y);
-    ring(y, z, W, D);
+/* ── little geometry helpers ── */
+const YAXIS = new THREE.Vector3(0,1,0);
+
+/** scale → rotate → move a primitive into its final place */
+function shape(geo, pos, scale, rot){
+  if(scale) geo.scale(scale[0], scale[1], scale[2]);
+  if(rot){
+    if(rot[0]) geo.rotateX(rot[0]);
+    if(rot[1]) geo.rotateY(rot[1]);
+    if(rot[2]) geo.rotateZ(rot[2]);
   }
+  if(pos) geo.translate(pos[0], pos[1], pos[2]);
+  return geo;
+}
+const ball2 = (r, pos, scale, seg=28) => shape(new THREE.SphereGeometry(r, seg, Math.round(seg*0.7)), pos, scale);
 
-  /* ── the muscles that make a body read as a body ── */
-  for(const s of S){
-    ball(s*0.070, 1.296,  0.076, 0.050, BK);   // pectoral
-    ball(s*0.064, 1.256,  0.072, 0.043, BK);   // lower pec
-    ball(s*0.100, 1.236, -0.030, 0.059, BK);   // latissimus
-    ball(s*0.104, 1.330, -0.064, 0.053, BK);   // upper back
-    ball(s*0.055, 1.412, -0.054, 0.050, BK);   // trapezius
-    ball(s*0.032, 1.150,  0.088, 0.032, BK);   // abdominal wall
-    ball(s*0.032, 1.090,  0.086, 0.032, BK);
-    ball(s*0.080, 0.878, -0.074, 0.065, BK);   // gluteus
-    ball(s*0.090, 0.930, -0.020, 0.054, BK);   // iliac crest
-  }
-  ball(0, 1.330, 0.082, 0.038, BK);            // sternum
-
-  /* Carving has to stay coarse: a dent narrower than a grid cell polygonises
-     into slivers with garbage normals, which read as rainbow shards under a
-     clearcoat. Wide and shallow instead — a valley, not a scratch.          */
-  for(let y=1.30; y>=1.02; y-=0.055) ball(0, y, 0.118, 0.034, -0.22);   // sternum + linea alba
-  for(let y=1.24; y>=1.00; y-=0.060) ball(0, y,-0.112, 0.036, -0.22);   // spine channel
-
-  /* ── neck ── */
-  chain([V(0,1.392,-0.012), V(0,1.462,-0.014), V(0,1.548,-0.014)],
-        [[0.058],[0.050],[0.052]], 0.56);
-  for(const s of S) ball(s*0.030, 1.430, 0.024, 0.026, BK);   // sternocleidomastoid
-
-  /* ── head ──
-     Kept deliberately simple: a serene, closed-eyed mask. Anything that
-     protrudes sharply from the skull (an ear flap, a deep socket) meets it in
-     a crease that marching cubes cannot resolve, and the transmissive glass
-     then refracts that crease into rainbow speckle. So the features are
-     shallow swells and wide, gentle hollows.                                */
-  ball(0, 1.674, -0.014, 0.080, BK);   // cranium
-  ball(0, 1.716, -0.022, 0.062, BK);   // crown
-  ball(0, 1.666, -0.058, 0.058, BK);   // occiput
-  ball(0, 1.632,  0.014, 0.068, BK);   // face mass
-  ball(0, 1.598,  0.020, 0.050, BK);   // jaw
-  ball(0, 1.568,  0.044, 0.030, BK);   // chin
-  ball(0, 1.680,  0.062, 0.032, BK);   // brow ridge
-  ball(0, 1.660,  0.078, 0.017, BK);   // bridge of the nose
-  ball(0, 1.636,  0.092, 0.018, BK);   // nose
-  ball(0, 1.604,  0.072, 0.022, BK);   // upper lip
-  ball(0, 1.580,  0.068, 0.020, BK);   // lower lip
-  for(const s of S){
-    ball(s*0.046, 1.668,  0.056, 0.024, BK);   // cheekbone
-    ball(s*0.044, 1.594,  0.026, 0.032, BK);   // jaw corner
-    ball(s*0.034, 1.682,  0.070, 0.022, BK);   // closed, resting eyelid
-    ball(s*0.072, 1.668, -0.026, 0.030, HK);   // ear, flush with the skull
-    ball(s*0.074, 1.646, -0.018, 0.026, HK);
-  }
-  // hollows, wide and shallow
-  ball(0, 1.592, 0.098, 0.022, -0.30);         // the line of the lips
-  ball(0, 1.620, 0.100, 0.013, -0.22);         // under the nose
-  for(const s of S){
-    ball(s*0.036, 1.688, 0.082, 0.030, -0.32); // eye socket
-    ball(s*0.076, 1.712, 0.020, 0.030, -0.36); // temple
-    ball(s*0.064, 1.622, 0.052, 0.030, -0.24); // under the cheekbone
-  }
-
-  /* ── arms ── */
-  for(const s of S){
-    ball(s*0.166, 1.388, -0.006, 0.062, BK);                 // deltoid
-    ball(s*0.160, 1.350,  0.012, 0.050, BK);
-    chain([V(s*0.168,1.370,-0.002), V(s*0.192,1.300,-0.004),
-           V(s*0.212,1.230,-0.006), V(s*0.228,1.176,-0.008)],
-          [[0.052],[0.048],[0.043],[0.038]], LK);            // upper arm → elbow
-    ball(s*0.192, 1.300,  0.026, 0.036, BK);                 // biceps
-    ball(s*0.196, 1.290, -0.034, 0.034, BK);                 // triceps
-    ball(s*0.228, 1.172, -0.016, 0.038, BK);                 // olecranon
-    chain([V(s*0.232,1.164,-0.004), V(s*0.248,1.086, 0.004),
-           V(s*0.262,1.004, 0.012), V(s*0.274,0.946, 0.016)],
-          [[0.041],[0.038],[0.031],[0.026]], LK);            // forearm → wrist
-    ball(s*0.240, 1.116,  0.010, 0.040, BK);                 // brachioradialis
-    ball(s*0.242, 1.108, -0.022, 0.034, BK);
-    // hand: a palm plate, a thumb, and four fingers with grooves between them
-    chain([V(s*0.278,0.930,0.018), V(s*0.284,0.898,0.024), V(s*0.288,0.868,0.026)],
-          [[0.028],[0.030],[0.029]], HK);
-    ball(s*0.266, 0.896, 0.026, 0.022, HK);
-    ball(s*0.308, 0.898, 0.022, 0.021, HK);
-    chain([V(s*0.262,0.912,0.030), V(s*0.250,0.888,0.046), V(s*0.246,0.868,0.056)],
-          [[0.018],[0.015],[0.012]], HK);                    // thumb
-    chain([V(s*0.288,0.862,0.028), V(s*0.292,0.820,0.030), V(s*0.294,0.792,0.028)],
-          [[0.029],[0.025],[0.020]], HK);                    // fingers, as one plate
-    ball(s*0.292, 0.806, 0.036, 0.024, -0.24);             // one soft parting, not four
-  }
-
-  /* ── legs ── */
-  for(const s of S){
-    chain([V(s*0.096,0.880, 0.000), V(s*0.102,0.780, 0.006), V(s*0.106,0.660, 0.004),
-           V(s*0.106,0.560,-0.002), V(s*0.104,0.512,-0.006)],
-          [[0.080],[0.076],[0.068],[0.058],[0.052]], LK);    // thigh → knee
-    ball(s*0.100, 0.700,  0.038, 0.056, BK);                 // quadriceps
-    ball(s*0.098, 0.760,  0.030, 0.062, BK);
-    ball(s*0.104, 0.700, -0.044, 0.052, BK);                 // hamstring
-    ball(s*0.104, 0.506,  0.022, 0.044, BK);                 // patella
-    chain([V(s*0.102,0.500,-0.004), V(s*0.100,0.420,-0.012), V(s*0.098,0.300,-0.008),
-           V(s*0.096,0.190, 0.000), V(s*0.096,0.108, 0.004)],
-          [[0.054],[0.050],[0.042],[0.034],[0.030]], LK);    // calf → ankle
-    ball(s*0.102, 0.408, -0.036, 0.046, BK);                 // gastrocnemius
-    ball(s*0.108, 0.430, -0.010, 0.042, BK);
-    ball(s*0.086, 0.418, -0.010, 0.040, BK);
-    ball(s*0.090, 0.240, -0.026, 0.026, BK);                 // achilles
-    // foot: heel, arch, toes
-    chain([V(s*0.096,0.070,-0.038), V(s*0.094,0.046, 0.010), V(s*0.092,0.034, 0.062),
-           V(s*0.090,0.030, 0.092)],
-          [[0.038],[0.034],[0.028],[0.022]], HK);
-    ball(s*0.090, 0.028, 0.104, 0.022, -0.22);             // toe parting
-  }
-
-  /* ── the crotch ──
-     No carving here. A negative ball cuts a notch whose walls meet at a
-     near-zero gradient, and marching cubes turns that into slivers that
-     refract the environment as rainbow speckle. The fork is shaped instead
-     by where the pelvis ends and the thighs begin.                          */
-  ball(0, 0.858, -0.020, 0.054, -0.24);
-  /* ── the armpit ──
-     The arm and the torso meet in a V. Marching cubes cannot resolve a sharp
-     concave corner: it fills it with slivers, and the transmissive skin then
-     refracts those into a bright shard. So the corner gets a fillet at the
-     apex — anatomically correct anyway — and the gap below is opened only
-     gently, well away from where the two masses touch.                      */
-  for(const s of S){
-    ball(s*0.140, 1.318,  0.000, 0.048, BK*0.9);   // fillet across the apex
-    ball(s*0.148, 1.286,  0.000, 0.040, BK*0.7);
-    ball(s*0.172, 1.190,  0.002, 0.050, -0.22);    // and a soft parting below
-    ball(s*0.176, 1.120,  0.000, 0.050, -0.24);
-  }
+/** a tapered limb from a to b, with rounded ends */
+function tube(a, b, ra, rb, seg=20){
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+  const d = B.clone().sub(A), len = d.length();
+  const g = new THREE.CylinderGeometry(rb, ra, len, seg, 1, true);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(YAXIS, d.clone().normalize()));
+  g.translate((A.x+B.x)/2, (A.y+B.y)/2, (A.z+B.z)/2);
+  return [g, ball2(ra, a, null, seg), ball2(rb, b, null, seg)];
 }
 
-/**
- * The figure is a single continuous metaball surface, polygonised once with
- * marching cubes. One skin, no seams — which is what lets the transmissive
- * glass read as a body rather than a pile of parts.
- */
-function buildBodyGeometry(){
-  const CUBE = 2.0, CY = 0.89, SUB = 16, ISO = 80;
-  // the field costs O(res³) in memory; phones get the smaller grid
-  const modest = (navigator.deviceMemory && navigator.deviceMemory <= 4)
-              || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-  const RES = modest ? 144 : 200;
-  const mc = new MarchingCubes(RES, new THREE.MeshBasicMaterial(), false, false, 240000);
-  mc.isolation = ISO;
-  // the colour palette is a third of the field's memory and this build has no
-  // vertex colours; a stub array makes every write to it a no-op
-  mc.palette = new Float32Array(3);
-  mc.reset();
-
-  // A gentle subtract keeps each ball's influence reaching well past its own
-  // surface, so the union stays smooth instead of creasing where two fields
-  // meet. The k factors compensate for how much each cluster piles up.
-  const ball = (x,y,z,r,k=1)=>{
-    const rn = r*Math.abs(k)/CUBE;
-    mc.addBall(0.5 + x/CUBE, 0.5 + (y-CY)/CUBE, 0.5 + z/CUBE,
-               rn*rn*(ISO+SUB)*Math.sign(k), SUB);
-  };
-  const chain = (pts, radii, k=1)=>{
-    const c = smoothCurve(pts, 0.4);
-    const L = c.getLength();
-    const rAvg = radii.reduce((a,b)=>a+b[0],0)/radii.length;
-    const n = Math.max(4, Math.ceil(L/Math.max(0.006, rAvg*0.28)));
-    const p = new THREE.Vector3();
-    for(let i=0;i<=n;i++){
-      const t = i/n;
-      c.getPointAt(t, p);
-      ball(p.x, p.y, p.z, profileAt(radii, t)[0], k);
-    }
-  };
-
-  bodySkeleton(ball, chain);
-  // One blur pass over the field. A metaball's influence stops abruptly at its
-  // cut-off radius, and where that boundary happens to graze the surface it
-  // leaves a crease that polygonises into slivers — which transmissive glass
-  // then refracts as rainbow speckle. A blur of about one cell removes them
-  // and leaves anything larger than a few centimetres untouched.
-  mc.blur(0.55);
-  mc.update();
-
-  const n = mc.count;
-  const src = mc.geometry;
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(src.getAttribute('position').array.slice(0, n*3), 3));
-  /* Keep the normals marching cubes derived from the field's gradient. They are
-     smooth across the whole surface; welding and recomputing area-weighted
-     normals instead leaves the head visibly faceted at this cell size. */
-  g.setAttribute('normal',   new THREE.BufferAttribute(src.getAttribute('normal').array.slice(0, n*3), 3));
-  src.dispose();
-  g.translate(0, CY, 0);
-  g.computeBoundingSphere();
+/** a curved strand: a torus arc that starts at p and sweeps along dir */
+function strand(p, dir, len, thick, bend = 0.9, roll = 0){
+  const R = len/bend;
+  const g = new THREE.TorusGeometry(R, thick, 5, 12, bend);
+  g.translate(-R, 0, 0);                    // the arc now starts at the origin…
+  const q = new THREE.Quaternion().setFromUnitVectors(YAXIS, dir.clone().normalize());
+  q.multiply(new THREE.Quaternion().setFromAxisAngle(YAXIS, roll));   // …spin the bend
+  g.applyQuaternion(q);
+  g.translate(p.x, p.y, p.z);
   return g;
 }
 
+const merge = (parts) => BufferGeometryUtils.mergeGeometries(parts.flat(), false);
 
-
-const bodyGeometry = buildBodyGeometry();
-
-/* ── the hero material: warm, frosted, softly glowing glass ── */
-const bodyMaterial = new THREE.MeshPhysicalMaterial({
-  color: 0xfff0e8,
-  roughness: 0.30,
+/* ── materials ── */
+const skinMaterial = new THREE.MeshPhysicalMaterial({
+  color: 0xf2b48c,
+  roughness: 0.54,
   metalness: 0.0,
-  transmission: 0.98,
-  thickness: 0.26,
-  ior: 1.34,
-  attenuationColor: new THREE.Color(0xffa07a),
-  attenuationDistance: 1.15,
-  clearcoat: 0.80,
-  clearcoatRoughness: 0.30,
-  sheen: 1.0,
-  sheenRoughness: 0.62,
-  sheenColor: new THREE.Color(0xffc9ae),
-  emissive: new THREE.Color(0x140503),
-  emissiveIntensity: 1.0,
-  transparent: true,
-  side: THREE.FrontSide,
-  depthWrite: true
+  clearcoat: 0.12,
+  clearcoatRoughness: 0.70,
+  sheen: 0.7,
+  sheenRoughness: 0.75,
+  sheenColor: new THREE.Color(0xff9f7a),
+  emissive: new THREE.Color(0x1a0806),
+  emissiveIntensity: 1.0
 });
 
-/* breathing + heartbeat, applied in the vertex stage */
+const hairMaterial = new THREE.MeshPhysicalMaterial({
+  color: 0x3a2317, roughness: 0.42, metalness: 0.0,
+  clearcoat: 0.5, clearcoatRoughness: 0.4,
+  sheen: 1.0, sheenRoughness: 0.35, sheenColor: new THREE.Color(0x8a5a3a)
+});
+const scleraMaterial = new THREE.MeshPhysicalMaterial({
+  color: 0xdfe4ec, roughness: 0.26, clearcoat: 0.5, clearcoatRoughness: 0.18
+});
+const irisMaterial = new THREE.MeshPhysicalMaterial({
+  color: 0x2b7fa8, roughness: 0.20, clearcoat: 0.9, clearcoatRoughness: 0.06
+});
+const pupilMaterial = new THREE.MeshStandardMaterial({ color: 0x08090c, roughness: 0.35 });
+const glintMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const mouthMaterial = new THREE.MeshPhysicalMaterial({
+  color: 0x9c4b45, roughness: 0.35, clearcoat: 0.7, clearcoatRoughness: 0.3
+});
+
+/* ── the body, from the hips up and the hips down ── */
+function buildBody(){
+  const parts = [];
+
+  // torso: a lathed profile, flattened front to back
+  const profile = [
+    [0.030,0.845],[0.118,0.866],[0.140,0.902],[0.146,0.944],[0.139,0.994],
+    [0.126,1.052],[0.123,1.100],[0.133,1.164],[0.147,1.228],[0.153,1.284],
+    [0.149,1.330],[0.130,1.378],[0.088,1.414],[0.030,1.432]
+  ].map(([r,y]) => new THREE.Vector2(r, y));
+  parts.push(shape(new THREE.LatheGeometry(profile, 56), null, [1, 1, 0.72]));
+
+  // pelvis and shoulders round the lathe off
+  parts.push(ball2(0.112, [0, 0.898, 0.000], [1.14, 0.88, 0.80]));
+  parts.push(ball2(0.070, [0, 0.858, 0.000], [1.00, 0.72, 0.78]));
+  for(const s of [-1,1]) parts.push(ball2(0.058, [s*0.138, 1.368, 0.000], [1.05, 0.95, 0.86]));
+
+  // neck
+  parts.push(tube([0,1.398,-0.004], [0,1.512,-0.006], 0.047, 0.043));
+
+  for(const s of [-1,1]){
+    // arm: upper, elbow, forearm, wrist
+    parts.push(tube([s*0.150,1.372,0.000], [s*0.204,1.128,-0.006], 0.050, 0.042));
+    parts.push(tube([s*0.204,1.128,-0.006], [s*0.247,0.886, 0.012], 0.043, 0.032));
+    // hand: a soft mitten with a thumb
+    parts.push(ball2(0.052, [s*0.254,0.822,0.016], [0.62, 1.05, 0.46]));
+    parts.push(tube([s*0.236,0.846,0.028], [s*0.222,0.806,0.048], 0.019, 0.014));
+
+    // leg: thigh, knee, shin, ankle
+    parts.push(tube([s*0.088,0.906,0.000], [s*0.096,0.506, 0.006], 0.082, 0.058));
+    parts.push(tube([s*0.096,0.506,0.006], [s*0.094,0.108, 0.010], 0.057, 0.040));
+    // foot: a heel, an arch and a toe box
+    parts.push(ball2(0.046, [s*0.094,0.058,-0.014], [0.86, 0.90, 0.90]));
+    parts.push(ball2(0.062, [s*0.094,0.042, 0.046], [0.62, 0.52, 1.05]));
+    parts.push(ball2(0.044, [s*0.094,0.034, 0.098], [0.72, 0.52, 0.70]));
+  }
+  return merge(parts);
+}
+
+/* ── the head: a friendly, clearly readable face ── */
+const FACE = {
+  eye:  [0.047, 0.142, 0.082],   // local to the head pivot
+  ear:  [0.113, 0.130,-0.004],
+  nose: [0.000, 0.122, 0.112],
+  mouth:[0.000, 0.072, 0.100]
+};
+
+function buildHeadSkin(){
+  const parts = [];
+  parts.push(ball2(0.128, [0, 0.132, 0.004], [0.850, 0.99, 0.900], 44));  // cranium
+  parts.push(ball2(0.086, [0, 0.078, 0.020], [0.80, 0.78, 0.92], 36));    // jaw
+  parts.push(ball2(0.032, [0, 0.044, 0.056], [1.10, 0.72, 0.86], 28));    // chin
+  parts.push(ball2(0.032, [ 0.055, 0.098, 0.052], [0.92, 0.86, 0.72], 24));// cheeks
+  parts.push(ball2(0.032, [-0.055, 0.098, 0.052], [0.92, 0.86, 0.72], 24));
+  parts.push(ball2(0.054, [0, 0.168, 0.080], [1.30, 0.34, 0.52], 28));    // brow ridge
+  parts.push(ball2(0.048, [0, 0.014,-0.004], [1.0, 0.9, 1.0], 24));       // neck join
+
+  // nose: a bridge and a soft button tip
+  parts.push(tube([0,0.160,0.086], [0,0.128,0.104], 0.013, 0.019, 14));
+  parts.push(ball2(0.028, FACE.nose, [0.78, 0.80, 1.00], 28));
+  for(const s of [-1,1]) parts.push(ball2(0.014, [s*0.019, 0.110, 0.100], [1, 0.9, 0.9], 18));
+
+  // ears
+  for(const s of [-1,1]){
+    parts.push(ball2(0.034, [s*(FACE.ear[0]+0.004), FACE.ear[1], FACE.ear[2]], [0.36, 1.00, 0.76], 24));
+    parts.push(ball2(0.020, [s*(FACE.ear[0]-0.004), FACE.ear[1]-0.028, FACE.ear[2]+0.006], [0.34, 1.0, 0.8], 18));
+  }
+
+  // lips: a little volume above and below the smile
+  parts.push(ball2(0.026, [0, 0.090, 0.096], [1.25, 0.28, 0.42], 24));
+  parts.push(ball2(0.022, [0, 0.064, 0.094], [1.15, 0.24, 0.40], 24));
+
+  // eyelids — a spherical cap over the top of each eyeball, in skin
+  for(const s of [-1,1]){
+    const lid = new THREE.SphereGeometry(0.0298, 26, 18, 0, TAU, 0, 1.26);
+    shape(lid, [s*FACE.eye[0], FACE.eye[1]+0.0040, FACE.eye[2]], [1, 0.80, 1], [-0.56, 0, s*0.12]);
+    parts.push(lid);
+    // and a soft lower lid
+    parts.push(ball2(0.021, [s*FACE.eye[0], FACE.eye[1]-0.0195, FACE.eye[2]+0.010], [1.45, 0.34, 0.50], 18));
+  }
+  return merge(parts);
+}
+
+function buildEyes(){
+  const sclera = [], iris = [], pupil = [], glint = [];
+  for(const s of [-1,1]){
+    const c = new THREE.Vector3(s*FACE.eye[0], FACE.eye[1], FACE.eye[2]);
+    const fwd = new THREE.Vector3(-s*0.055, -0.02, 1).normalize();  // converging, so it meets your eye
+    sclera.push(ball2(0.0275, [c.x, c.y, c.z], [1, 0.74, 0.86], 30));
+    const ip = c.clone().addScaledVector(fwd, 0.0206);
+    iris.push(ball2(0.0150, [ip.x, ip.y, ip.z], [1, 1, 0.55], 26));
+    const pp = c.clone().addScaledVector(fwd, 0.0252);
+    pupil.push(ball2(0.0092, [pp.x, pp.y, pp.z], [1, 1, 0.44], 20));
+    const gp = c.clone().addScaledVector(fwd, 0.0278)
+                        .add(new THREE.Vector3(-s*0.0060, 0.0075, 0));
+    glint.push(ball2(0.0038, [gp.x, gp.y, gp.z], [1, 1, 0.50], 14));
+  }
+  return { sclera:merge(sclera), iris:merge(iris), pupil:merge(pupil), glint:merge(glint) };
+}
+
+function buildHair(){
+  const parts = [];
+  // the cap: a partial sphere over the skull, tipped back to leave a forehead
+  const cap = new THREE.SphereGeometry(0.1350, 44, 30, 0, TAU, 0, 1.34);
+  shape(cap, [0, 0.131, 0.002], [0.915, 1.05, 0.965], [-0.19, 0, 0]);
+  parts.push(cap);
+  // and a mass down the back, so the rim never reads as a cut line
+  parts.push(ball2(0.120, [0, 0.122, -0.026], [0.885, 0.95, 0.80], 34));
+
+  const rndH = mulberry(88117);
+  const rr2 = (a,b)=> a + (b-a)*rndH();
+
+  // fringe: strands sweeping across the forehead
+  for(let i=0;i<11;i++){
+    const u = i/10;
+    const x = lerp(-0.090, 0.090, u);
+    const p = new THREE.Vector3(x, 0.228 - Math.abs(x)*0.30, 0.076 - Math.abs(x)*0.30);
+    const dir = new THREE.Vector3(x*1.4 + rr2(-0.15,0.15), -0.90, 0.42).normalize();
+    parts.push(strand(p, dir, rr2(0.038,0.062), rr2(0.006,0.009), rr2(0.5,0.9), rr2(-0.4,0.4)));
+  }
+  // crown tufts sweeping back and out
+  for(let i=0;i<26;i++){
+    const a = (i/26)*TAU + rr2(-0.12,0.12);
+    const t = rr2(0.30, 1.15);
+    const r = 0.116*Math.sin(t*1.05);
+    const p = new THREE.Vector3(Math.cos(a)*r*0.95, 0.132 + Math.cos(t*1.05)*0.132 + 0.004, Math.sin(a)*r*0.98 - 0.006);
+    // lie along the skull rather than standing off it
+    const out = new THREE.Vector3(p.x, (p.y - 0.132)*0.8, p.z).normalize();
+    const dir = out.multiplyScalar(0.22).add(new THREE.Vector3(0, -0.35, -0.62)).normalize();
+    parts.push(strand(p, dir, rr2(0.030,0.058), rr2(0.004,0.0075), rr2(0.8,1.5), rr2(0,TAU)));
+  }
+  // strands along the hairline, left and right
+  for(const s of [-1,1]){
+    for(let i=0;i<4;i++){
+      const t = i/3;
+      const p = new THREE.Vector3(s*lerp(0.070, 0.104, t), lerp(0.222, 0.176, t), lerp(0.064, 0.010, t));
+      const dir = new THREE.Vector3(s*0.35, -0.86, 0.36).normalize();
+      parts.push(strand(p, dir, rr2(0.034,0.056), rr2(0.005,0.008), rr2(0.5,0.9), rr2(-0.5,0.5)));
+    }
+  }
+  // sideburns
+  for(const s of [-1,1]){
+    parts.push(strand(new THREE.Vector3(s*0.108, 0.170, 0.022),
+                      new THREE.Vector3(s*0.10, -1, 0.10).normalize(), 0.044, 0.0075, 0.5, 0.4));
+  }
+  // eyebrows
+  for(const s of [-1,1]){
+    const brow = new THREE.CapsuleGeometry(0.0058, 0.042, 4, 10);
+    shape(brow, [s*0.048, 0.173, 0.103], [1, 1, 0.60], [-0.30, 0, s*(Math.PI/2 - 0.24)]);
+    parts.push(brow);
+  }
+  return merge(parts);
+}
+
+function buildMouth(){
+  // a torus arc, bowed downward into a smile and laid onto the face
+  const arc = 1.80, R = 0.0285;
+  const g = new THREE.TorusGeometry(R, 0.0062, 8, 26, arc);
+  g.rotateZ(-(Math.PI/2 + arc/2));          // the arc's middle now points down
+  g.rotateX(0.34);                          // lie back against the face
+  g.translate(FACE.mouth[0], FACE.mouth[1] + 0.0165, FACE.mouth[2] + 0.0165);
+  return g;
+}
+
+/* ── assemble ── */
+const bodyMesh = new THREE.Mesh(buildBody(), skinMaterial);
+character.add(bodyMesh);
+
+const headMesh = new THREE.Mesh(buildHeadSkin(), skinMaterial);
+headGroup.add(headMesh);
+
+const eyeGeo = buildEyes();
+headGroup.add(new THREE.Mesh(eyeGeo.sclera, scleraMaterial));
+headGroup.add(new THREE.Mesh(eyeGeo.iris,   irisMaterial));
+headGroup.add(new THREE.Mesh(eyeGeo.pupil,  pupilMaterial));
+headGroup.add(new THREE.Mesh(eyeGeo.glint,  glintMaterial));
+headGroup.add(new THREE.Mesh(buildHair(),   hairMaterial));
+headGroup.add(new THREE.Mesh(buildMouth(),  mouthMaterial));
+
+/* ── breathing, the heartbeat and the warm light under the skin ── */
 const breathInject = (shader) => {
   shader.uniforms.uTime  = uTime;
   shader.uniforms.uHeart = uHeart;
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>
       uniform float uTime; uniform float uHeart;
-      varying vec3 vGlowW;
+      varying vec3 vSkinP;
       ${GLSL_NOISE}`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>
       {
+        // every part is baked into place, so position is already body space
         float yy = position.y;
         float front = smoothstep(-0.02, 0.10, position.z);
-        // ribcage lift
-        float chest = smoothstep(1.06, 1.30, yy) * (1.0 - smoothstep(1.30, 1.46, yy));
-        // belly follows a beat later
-        float belly = smoothstep(0.90, 1.08, yy) * (1.0 - smoothstep(1.08, 1.24, yy));
-        float breath = 0.5 + 0.5*sin(uTime*0.66);
+        float chest = smoothstep(1.10, 1.27, yy) * (1.0 - smoothstep(1.27, 1.40, yy));
+        float belly = smoothstep(0.94, 1.08, yy) * (1.0 - smoothstep(1.08, 1.22, yy));
+        float breath  = 0.5 + 0.5*sin(uTime*0.66);
         float breath2 = 0.5 + 0.5*sin(uTime*0.66 - 0.55);
-        transformed += normal * (chest*0.0210*breath*(0.35+0.65*front)
-                               + belly*0.0125*breath2*(0.30+0.70*front));
-        // shoulders ride the breath
-        float sh = smoothstep(1.30,1.44,yy)*(1.0-smoothstep(1.44,1.52,yy));
-        transformed.y += sh*0.006*breath;
-        // heart thump under the left ribs
-        float hd = distance(position, vec3(-0.045, 1.205, 0.055));
-        transformed += normal * exp(-hd*hd*260.0) * uHeart * 0.0075;
-        // living skin: micro tremor
-        transformed += normal * bjNoise(position*22.0 + vec3(0.0, uTime*0.35, 0.0)) * 0.0011;
-        // whole-figure drift, so it never feels like a statue
-        float up = smoothstep(0.0, 1.8, yy);
-        transformed.x += sin(uTime*0.31 + yy*1.15)*0.0075*up;
-        transformed.z += cos(uTime*0.26 + yy*0.95)*0.0055*up;
-        vGlowW = (modelMatrix*vec4(transformed, 1.0)).xyz;
+        transformed += normal * (chest*0.0180*breath*(0.35 + 0.65*front)
+                               + belly*0.0110*breath2*(0.30 + 0.70*front));
+        transformed.y += smoothstep(1.28, 1.42, yy)*0.006*breath;   // shoulders ride it
+        float hd = distance(position, vec3(-0.045, 1.235, 0.075));
+        transformed += normal * exp(-hd*hd*180.0) * uHeart * 0.0060;
+        transformed += normal * bjNoise(position*26.0 + vec3(0.0, uTime*0.35, 0.0)) * 0.0009;
+        vSkinP = position;
       }`);
 
-  /* The light under the skin belongs to this material rather than to a second,
-     slightly shrunken copy of the body. A copy self-intersects in every
-     concavity — armpit, crotch, behind the ear — and those folds shade as
-     bright shards that the transmissive skin then magnifies; it also costs a
-     second full pass over 100k vertices for nothing. */
+  /* A warm rim under the skin — the light that makes a body look lit from
+     within rather than like painted plastic. */
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
       uniform float uTime; uniform float uHeart;
-      varying vec3 vGlowW;`)
+      varying vec3 vSkinP;`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       {
         vec3 Vv = normalize(vViewPosition);
-        float fres = pow(1.0 - clamp(abs(dot(normalize(normal), Vv)), 0.0, 1.0), 3.2);
-        float heat = smoothstep(1.45, 0.85, vGlowW.y);
-        vec3 warm = mix(vec3(1.0, 0.36, 0.20), vec3(1.0, 0.64, 0.38), heat);
-        float hd = distance(vGlowW, vec3(-0.045, 1.205, 0.030));
-        float heart = exp(-hd*hd*26.0)*(0.25 + 0.75*uHeart);
-        totalEmissiveRadiance += warm*fres*1.25
-                               + vec3(0.35, 0.72, 1.0)*fres*fres*0.45
-                               + warm*heart*0.70
-                               + warm*0.045;
+        float fres = pow(1.0 - clamp(abs(dot(normalize(normal), Vv)), 0.0, 1.0), 3.0);
+        float hd = distance(vSkinP, vec3(-0.045, 1.235, 0.075));
+        float heart = exp(-hd*hd*22.0)*(0.20 + 0.80*uHeart);
+        totalEmissiveRadiance += vec3(1.0, 0.34, 0.20)*fres*0.15
+                               + vec3(1.0, 0.42, 0.26)*heart*0.10;
       }`);
 };
-bodyMaterial.onBeforeCompile = breathInject;
+skinMaterial.onBeforeCompile = breathInject;
 
-const bodyMesh = new THREE.Mesh(bodyGeometry, bodyMaterial);
-bodyMesh.renderOrder = 2;
-bodyGroup.add(bodyMesh);
-
-/* ── organs glimpsed through the glass: heart, brain, spine ── */
-const organMat = new THREE.ShaderMaterial({
-  transparent:false, blending:THREE.AdditiveBlending, depthWrite:false,
-  uniforms:{ uTime, uHeart, uColor:{value:new THREE.Color(0xff4a2e)}, uPulse:{value:1}, uFade:{value:1} },
-  vertexShader:`
-    varying vec3 vN; varying vec3 vW; uniform float uTime, uHeart, uPulse;
-    ${GLSL_NOISE}
-    void main(){
-      vec3 p = position;
-      p += normal * bjNoise(position*9.0 + uTime*0.4) * 0.006;
-      p *= 1.0 + uHeart*0.055*uPulse;
-      vec4 w = modelMatrix*vec4(p,1.0);
-      vW = w.xyz; vN = normalize(mat3(modelMatrix)*normal);
-      gl_Position = projectionMatrix*viewMatrix*w;
-    }`,
-  fragmentShader:`
-    varying vec3 vN; varying vec3 vW;
-    uniform vec3 uColor; uniform float uHeart, uTime, uFade;
-    void main(){
-      vec3 Vv = normalize(cameraPosition - vW);
-      float f = pow(1.0-abs(dot(normalize(vN),Vv)), 1.1);
-      float body = 0.045 + 0.130*f;
-      gl_FragColor = vec4(uColor*body*(0.5+0.7*uHeart)*uFade, 1.0);
-    }`
-});
-const heartMat = organMat.clone();
-heartMat.uniforms.uTime = uTime; heartMat.uniforms.uHeart = uHeart;
-const heartOrgan = new THREE.Mesh(blob(0.032,0.038,0.028, -0.045,1.205,0.014, 20, 14), heartMat);
-heartOrgan.renderOrder = 0;
-bodyGroup.add(heartOrgan);
-
-const brainMat = organMat.clone();
-brainMat.uniforms.uTime = uTime; brainMat.uniforms.uHeart = uHeart;
-brainMat.uniforms.uColor = { value: new THREE.Color(0x4aa6ff) };
-brainMat.uniforms.uPulse = { value: 0.25 };
-const brainOrgan = new THREE.Mesh(blob(0.048,0.040,0.052, 0.0, HEAD.cy+0.014, -0.014, 22, 16), brainMat);
-brainOrgan.renderOrder = 0;
-bodyGroup.add(brainOrgan);
-
-const spineMat = organMat.clone();
-spineMat.uniforms.uTime = uTime; spineMat.uniforms.uHeart = uHeart;
-spineMat.uniforms.uColor = { value: new THREE.Color(0x7fd0ff) };
-spineMat.uniforms.uPulse = { value: 0.12 };
-const spineGeom = limb(
-  [V(0,0.86,-0.018), V(0,1.05,-0.034), V(0,1.24,-0.030), V(0,1.40,-0.014), V(0,1.52,-0.008), V(0,1.60,-0.012)],
-  [[0.008,0.008],[0.007,0.007],[0.007,0.007],[0.006,0.006],[0.006,0.006],[0.009,0.009]],
-  40, 10
-);
-const spineMesh = new THREE.Mesh(spineGeom, spineMat);
-spineMesh.renderOrder = 0;
-bodyGroup.add(spineMesh);
 
 /* ═════════════════════════ 5 · THE THREE GATEWAYS ═════════════════════════ */
 
@@ -978,12 +879,13 @@ const ROUTE_TINT = {
   mouth: new THREE.Color(0xff86a8)
 };
 
+/* Positions are local to the head, so the gateways turn with it. */
 const GATE_DEFS = [
-  { route:'ear',   pos:V( 0.1030, 1.668, -0.020), dir:V( 1.0, 0.10, 0.10), size:0.0250, ellipse:0.74 },
-  { route:'ear',   pos:V(-0.1030, 1.668, -0.020), dir:V(-1.0, 0.10, 0.10), size:0.0250, ellipse:0.74 },
-  { route:'nose',  pos:V( 0.0135, 1.6215, 0.0990), dir:V( 0.30,-0.74, 0.60), size:0.0080, ellipse:1.20 },
-  { route:'nose',  pos:V(-0.0135, 1.6215, 0.0990), dir:V(-0.30,-0.74, 0.60), size:0.0080, ellipse:1.20 },
-  { route:'mouth', pos:V( 0.0,    1.5910, 0.0900), dir:V( 0.0,-0.26, 0.97), size:0.0230, ellipse:2.20 }
+  { route:'ear',   pos:V( 0.1270, 0.132, -0.004), dir:V( 1.0, 0.06, 0.08), size:0.0270, ellipse:0.74 },
+  { route:'ear',   pos:V(-0.1270, 0.132, -0.004), dir:V(-1.0, 0.06, 0.08), size:0.0270, ellipse:0.74 },
+  { route:'nose',  pos:V( 0.0165, 0.1055, 0.1245), dir:V( 0.34,-0.72, 0.60), size:0.0090, ellipse:1.20 },
+  { route:'nose',  pos:V(-0.0165, 0.1055, 0.1245), dir:V(-0.34,-0.72, 0.60), size:0.0090, ellipse:1.20 },
+  { route:'mouth', pos:V( 0.0,    0.0720, 0.1170), dir:V( 0.0,-0.22, 0.98), size:0.0260, ellipse:2.10 }
 ];
 
 const gateMaterialFor = (color, w, h) => new THREE.ShaderMaterial({
@@ -1048,7 +950,7 @@ for(const def of GATE_DEFS){
   hit.userData.route = def.route;
   g.add(hit);
 
-  bodyGroup.add(g);
+  headGroup.add(g);
   gates.push({ route:def.route, group:g, mat, hit, pos:def.pos.clone(), dir, size:def.size, facing:1 });
 }
 
@@ -2372,7 +2274,8 @@ function beginDive(routeId, gate){
   // the body drifts and turns, so aim at where the gateway actually is right now
   const g = S.gate;
   const gw = g.group.getWorldPosition(new THREE.Vector3());
-  const gd = g.dir.clone().applyEuler(bodyGroup.rotation).normalize();
+  const gd = new THREE.Vector3(0,0,1)
+    .applyQuaternion(g.group.getWorldQuaternion(new THREE.Quaternion())).normalize();
   S.camB.copy(gw).addScaledVector(gd, g.size*1.15);
   S.lookB.copy(gw).addScaledVector(gd, -0.4);
   S.targetFov = 78;
@@ -2401,14 +2304,16 @@ function leaveInterior(){
   controls.autoRotate = false;
   S.targetFov = 46;
   const g = S.gate || gates[0];
-  camera.position.copy(g.pos).addScaledVector(g.dir, 0.22).add(V(0, 0.05, 0));
+  const gw = g.group.getWorldPosition(new THREE.Vector3());
+  const gd = new THREE.Vector3(0,0,1).applyQuaternion(g.group.getWorldQuaternion(new THREE.Quaternion()));
+  camera.position.copy(gw).addScaledVector(gd, 0.22).add(V(0, 0.05, 0));
   controls.target.set(0, 1.30, 0);
   controls.update();
   // ease back out to a full-body view
   S.mode = 'surface';
   S.timer = 0;
   S.camA.copy(camera.position);
-  S.camB.set(g.dir.x*1.35 + 0.35, 1.34, Math.abs(g.dir.z)*1.1 + 1.85);
+  S.camB.set(gd.x*1.35 + 0.35, 1.34, Math.abs(gd.z)*1.1 + 1.85);
   hideCaption();
   factEl.classList.remove('on');
 }
@@ -2779,7 +2684,6 @@ function frame(){
   clockTime += dt;
   uTime.value = clockTime;
   uHeart.value = heartEnv(clockTime);
-  heartLamp.intensity = 0.5 + uHeart.value*1.6;
 
   updateDirector(dt);
 
@@ -2792,13 +2696,20 @@ function frame(){
       const u = g.mat.uniforms.uHover;
       if(S.mode !== 'dive') u.value = lerp(u.value, want, 1 - Math.exp(-dt*7));
       g.group.getWorldPosition(tmpA);
-      tmpB.copy(g.dir).applyEuler(bodyGroup.rotation);
+      tmpB.set(0,0,1).applyQuaternion(g.group.getWorldQuaternion(tmpQ2));
       tmpC.copy(camera.position).sub(tmpA).normalize();
       g.facing = smooth(0.20, 0.60, tmpB.dot(tmpC));
       g.mat.uniforms.uFacing.value = g.facing;
     }
     bodyGroup.position.y = Math.sin(clockTime*0.42)*0.012;
     bodyGroup.rotation.y = Math.sin(clockTime*0.13)*0.05;
+    // the head rides the breath and looks slowly around — the cheapest way to
+    // make a figure read as alive rather than as a mannequin
+    const breath = 0.5 + 0.5*Math.sin(clockTime*0.66);
+    headGroup.position.y = HEAD_PIVOT + breath*0.006;
+    headGroup.rotation.y = Math.sin(clockTime*0.21)*0.11;
+    headGroup.rotation.x = Math.sin(clockTime*0.17 + 1.1)*0.045;
+    headGroup.rotation.z = Math.sin(clockTime*0.13 + 0.4)*0.022;
   }
 
   const R = S.route;
@@ -2862,7 +2773,7 @@ requestAnimationFrame(()=>{
 });
 
 // a small handle for tinkering from the console
-window.INNERVERSE = { state:S, scene, camera, controls, routes, gates, bodyMesh, get brain(){ return brain; }, dive:beginDive, back:beginReturn };
+window.INNERVERSE = { state:S, scene, camera, controls, routes, gates, bodyMesh, character, headGroup, get brain(){ return brain; }, dive:beginDive, back:beginReturn };
 
 beginBtn.addEventListener('click', ()=>{
   introEl.classList.add('gone');

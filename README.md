@@ -14,10 +14,10 @@ python3 -m http.server 8080   # then open http://localhost:8080
 
 ## The journey
 
-**Outside.** A body made of warm, frosted, light-transmitting glass breathes in real
-time — the ribcage lifts, the belly follows a beat later, a heart pulses under the
-left ribs. Orbit it with the mouse. Three gateways glow: the **ear**, the **nose**,
-the **mouth**.
+**Outside.** A stylised character hovers in a dark studio and breathes in real time —
+the ribcage lifts, the belly follows a beat later, a heart pulses under the left ribs,
+and the head rides the breath while it looks slowly around. Orbit it with the mouse.
+Three gateways glow: the **ear**, the **nose**, the **mouth**.
 
 **Inside.** Click a gateway (or use the buttons, or press `1` `2` `3`) and the camera
 plunges through it, shrinking to microbe scale, and locks onto a spline flight:
